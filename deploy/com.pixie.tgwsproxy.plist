@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.pixie.tgwsproxy</string>
+    <!-- Отдельный процесс SOCKS5 → Telegram WebSocket. Как и pxe/proxy, лежит в
+         /var/mobile/pixie/plists (вне LaunchDaemons) и поднимается только из
+         панели: иначе launchd стартовал бы его вместе с панелью при загрузке. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/var/jb/usr/bin/tgwsproxy</string>
+        <string>-host</string>
+        <string>0.0.0.0</string>
+        <string>-port</string>
+        <string>1080</string>
+        <!-- 127.0.0.1:1080 на этом устройстве держит системный
+             /usr/libexec/PurpleReverseProxy (com.apple.PurpleReverseProxy,
+             поднят с загрузки). Поэтому слушаем wildcard: клиенты по
+             LAN-адресу попадают сюда, а loopback-коннекты забирает Apple. -->
+        <!-- Cloudflare route (cf-proxy) с встроенным списком доменов в этой
+             сети не отвечает: WS-попытки висят по 10 с и падают, поэтому
+             direct остаётся основным. Буфер сокета поднят до 512 КБ: медиа
+             идёт через WS-мост, и на 256 КБ оно заметно проседает. -->
+        <string>-buf-kb</string>
+        <string>512</string>
+        <!-- Прямой TCP до DC в этой сети не открывается: все исходящие
+             соединения к адресам Telegram идут через локальный SOCKS5 warp. -->
+        <string>-upstream-socks</string>
+        <string>127.0.0.1:1082</string>
+    </array>
+    <key>UserName</key>
+    <string>root</string>
+    <key>GroupName</key>
+    <string>wheel</string>
+    <key>RunAtLoad</key>
+    <false/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardErrorPath</key>
+    <string>/var/mobile/pixie/logs/tgwsproxy.err</string>
+    <key>StandardOutPath</key>
+    <string>/var/mobile/pixie/logs/tgwsproxy.out</string>
+</dict>
+</plist>

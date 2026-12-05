@@ -1,0 +1,11 @@
+# module.prop — метаданные модуля KernelSU для Android-плеча синка vault.
+#
+# id намеренно отдельный от com.pixie (прокси-комбо): у них разная жизнь —
+# прокси нужен не всегда, а синк обязан жить постоянно, и обновлять их вместе
+# значит ломать одно, чиня другое.
+id=com.pixie.sync
+name=pixie vault sync
+version=1.0.0
+versionCode=1
+author=pixie
+description=Плечо синка Obsidian vault для Android: rclone serve sftp на :8023 (телефон читает его как remote droid:) и триггер sync.now на iPhone. Без Termux и без ssh: только свой rclone.

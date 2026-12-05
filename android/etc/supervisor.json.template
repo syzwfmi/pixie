@@ -1,0 +1,36 @@
+{
+  "children": [
+    {
+      "name": "panel",
+      "bin": "/data/adb/modules/com.pixie/bin/pixie-panel",
+      "args": ["-root", "/data/adb/pixie"],
+      "dir": "/data/adb/pixie",
+      "log": "/data/adb/pixie/logs/pixie-panel.log",
+      "autostart": true
+    },
+    {
+      "name": "proxy",
+      "bin": "/data/adb/modules/com.pixie/bin/pixie-proxy",
+      "args": ["-root", "/data/adb/pixie"],
+      "dir": "/data/adb/pixie",
+      "log": "/data/adb/pixie/logs/pixie-proxy.log"
+    },
+    {
+      "name": "tg-ws",
+      "bin": "/data/adb/modules/com.pixie/bin/tg-ws-proxy",
+      "args": [
+        "--host", "127.0.0.1",
+        "--port", "1443",
+        "--socks-enabled",
+        "--socks-host", "0.0.0.0",
+        "--socks-port", "1080",
+        "--secret", "%SECRET%",
+        "--link-ip", "%IP%",
+        "--log-file", "/data/adb/pixie/logs/tg-ws.log",
+        "--no-outbound-proxy"
+      ],
+      "dir": "/data/adb/pixie",
+      "log": "/data/adb/pixie/logs/tg-ws.out"
+    }
+  ]
+}

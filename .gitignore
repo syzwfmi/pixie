@@ -1,0 +1,44 @@
+# Зависимости и артефакты сборки
+/vendor/
+/dist/
+/build/
+**/build/
+**/.cache/
+/node_modules/
+
+# Собранные бинарники (в репозитории только исходники)
+*.exe
+*.dll
+*.so
+*.dylib
+*.a
+*.o
+*.darwin-arm64
+*.linux-amd64
+*.apk
+*.ipa
+*.zip
+*.tar.gz
+
+# Локальный архив удалённых файлов и рабочий мусор
+/archive/
+.DS_Store
+Thumbs.db
+*.swp
+*.orig
+*.rej
+*.bak
+
+# Приватные ключи и секреты — не коммитим никогда
+/keys/
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+*.session
+*.kdbx
+
+# Конфиги с телефона и логи
+*.log
+*.tmp
+*.pid

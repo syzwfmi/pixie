@@ -1,0 +1,1807 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2c323c" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16191d" media="(prefers-color-scheme: dark)">
+<title>pixie panel</title>
+<style>
+  /* LuCI-стиль: светлая тема по умолчанию, тёмная — через
+     prefers-color-scheme. Плотные таблицы, тонкие рамки, синий акцент. */
+  :root {
+    color-scheme: light;
+    --hdr: #2c323c;
+    --hdr2: #23282f;
+    --hdrfg: #f5f6f7;
+    --bg: #eef0f2;
+    --panel: #ffffff;
+    --panel2: #f5f6f7;
+    --line: #d0d4d9;
+    --fg: #23272c;
+    --dim: #7a828a;
+    --acc: #0099ff;
+    --acc-dark: #0072b5;
+    --acc-bg: #e8f4ff;
+    --ok: #2ea043;
+    --warn: #c78a12;
+    --bad: #d9483f;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --hdr: #16191d;
+      --hdr2: #101317;
+      --hdrfg: #d7dde5;
+      --bg: #16191d;
+      --panel: #1e232a;
+      --panel2: #22282f;
+      --line: #2c333d;
+      --fg: #d7dde5;
+      --dim: #8a939e;
+      --acc: #3ea1f5;
+      --acc-dark: #79bdf7;
+      --acc-bg: #17293c;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); }
+  body {
+    font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+  /* --- шапка: тёмная полоса с лого и статусом -------------------------------- */
+  header {
+    background: var(--hdr); color: var(--hdrfg);
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 9px 14px;
+  }
+  .brand { font-size: 17px; font-weight: 700; letter-spacing: .3px; }
+  .brand span { color: var(--acc); font-weight: 400; }
+  .grow { flex: 1 1 auto; }
+  /* --- второй ряд: горизонтальное меню-навигация ----------------------------- */
+  nav#nav {
+    display: flex; flex-wrap: wrap; gap: 2px;
+    background: var(--panel); border-bottom: 1px solid var(--line);
+    padding: 0 10px;
+  }
+  nav#nav a {
+    display: inline-block; padding: 8px 13px; font-size: 13px;
+    color: var(--fg); text-decoration: none; cursor: pointer;
+    border-bottom: 2px solid transparent; user-select: none;
+  }
+  nav#nav a:hover { color: var(--acc-dark); }
+  nav#nav a.on { border-bottom-color: var(--acc); color: var(--acc-dark); font-weight: 600; }
+  nav#nav a[hidden] { display: none; }
+  /* на узком экране — один ряд с горизонтальным скроллом, как в мобильной LuCI */
+  @media (max-width: 560px) {
+    nav#nav {
+      flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch;
+      scrollbar-width: none; padding: 0 6px;
+    }
+    nav#nav::-webkit-scrollbar { display: none; }
+    nav#nav a { flex: none; padding: 9px 12px; }
+  }
+  /* --- основная колонка ------------------------------------------------------ */
+  main { max-width: 1080px; margin: 0 auto; padding: 14px 14px 24px; }
+  .page[hidden] { display: none; }
+  .page > * + * { margin-top: 12px; }
+  button {
+    font: inherit; font-size: 12.5px; color: var(--fg); background: var(--panel2);
+    border: 1px solid var(--line); border-radius: 4px; padding: 5px 11px;
+    cursor: pointer; transition: .12s border-color, .12s background, .12s color;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:hover:not(:disabled) { border-color: var(--acc); color: var(--acc-dark); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { border-color: var(--acc); background: var(--acc-bg); color: var(--acc-dark); }
+  button.primary:hover:not(:disabled) { background: var(--acc); border-color: var(--acc); color: #fff; }
+  button.danger { border-color: var(--bad); color: var(--bad); }
+  button.danger:hover:not(:disabled) { background: var(--bad); color: #fff; }
+  button.icon {
+    padding: 5px 7px; display: inline-flex; align-items: center; justify-content: center;
+    color: var(--dim); background: transparent; border-color: transparent;
+  }
+  header button.icon { color: var(--hdrfg); }
+  button.icon:hover:not(:disabled) { color: var(--acc); }
+  button.icon svg { display: block; }
+  /* --- секция в духе cbi-map: заголовок-полоса + таблица --------------------- */
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 3px;
+    padding: 0; min-width: 0; overflow: hidden;
+  }
+  .card > h2, .card > .card-b {
+    padding: 12px 14px;
+  }
+  .card > h2 {
+    margin: 0; font-size: 12px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .6px; color: var(--dim);
+    background: var(--panel2); border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card > h2 .lbl { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 600; color: var(--fg); }
+  .card > h2 .tag { font-size: 11px; font-weight: 400; text-transform: none; letter-spacing: 0; }
+  .card .sub { color: var(--dim); font-size: 12px; margin: 0 0 12px; }
+  .card-b { padding: 12px 14px; }
+  .dot { display: inline-block; vertical-align: middle; width: 9px; height: 9px; border-radius: 50%; background: var(--dim); flex: none; }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 0 3px rgba(46,160,67,.16); }
+  .dot.bad { background: var(--bad); box-shadow: 0 0 0 3px rgba(217,72,63,.16); }
+  .dot.warn { background: var(--warn); }
+  .kv { display: flex; flex-wrap: wrap; gap: 4px 18px; font-family: var(--mono); font-size: 12px; margin: 0 0 10px; }
+  .kv b { color: var(--dim); font-weight: 400; }
+  .ports { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 12px; }
+  .chip {
+    font-family: var(--mono); font-size: 11.5px; padding: 2px 7px; border-radius: 3px;
+    background: var(--panel2); border: 1px solid var(--line); color: var(--dim);
+  }
+  .chip.on { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); background: color-mix(in srgb, var(--ok) 8%, var(--panel)); }
+  .chip.off { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12.5px; }
+  td, th { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; }
+  tr:last-child td { border-bottom: 0; }
+  td.r { text-align: right; white-space: nowrap; }
+  th { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--dim); font-weight: 600; }
+  /* таблица служб: первые колонки — обычный шрифт, как в LuCI */
+  table.svc { font-family: inherit; font-size: 13px; }
+  table.svc td, table.svc th { padding: 8px 10px; }
+  table.svc .mono { font-family: var(--mono); font-size: 12px; }
+  table.svc td.svcst { white-space: nowrap; }
+  table.svc td.acts { white-space: nowrap; }
+  table.svc .acts-row { justify-content: flex-end; flex-wrap: nowrap; }
+  /* строка службы и её описание — один блок: линия только между службами */
+  table.svc tr.hasdesc td { border-bottom: 0; }
+  table.svc td.mono { white-space: nowrap; }
+  /* LuCI-плотность: порты переносятся в своей колонке, кнопки не жмут таблицу */
+  table.svc th:nth-child(1) { width: 128px; }
+  table.svc th:nth-child(2) { width: 104px; }
+  table.svc th:nth-child(4) { width: 300px; }
+  table.svc button { padding: 4px 9px; font-size: 12px; }
+  table.svc .dot { margin-right: 5px; }
+  /* таблица шире экрана (iPhone): скроллим её внутри секции, а не режем карточкой */
+  .tw { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  @media (max-width: 700px) {
+    .tw table.svc { min-width: 640px; }
+  }
+  /* на телефоне таблица служб разворачивается в блоки: строка = служба,
+     порты и кнопки — своей строкой, без горизонтального скролла */
+  @media (max-width: 560px) {
+    .tw { overflow: visible; }
+    .tw table.svc { min-width: 0; width: 100%; }
+    table.svc thead { display: none; }
+    table.svc tbody tr {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto;
+      gap: 5px 10px; padding: 10px 10px; border-bottom: 1px solid var(--line);
+    }
+    table.svc tbody tr:last-child { border-bottom: 0; }
+    table.svc td { display: block; border: 0; padding: 0; white-space: normal; }
+    table.svc td:nth-child(1) { grid-column: 1; grid-row: 1; }
+    table.svc td.svcst { grid-column: 2; grid-row: 1; text-align: right; }
+    table.svc td.mono { grid-column: 1 / -1; grid-row: 2; }
+    table.svc td:nth-child(4) { grid-column: 1 / -1; grid-row: 3; }
+    table.svc td.acts { grid-column: 1 / -1; grid-row: 4; }
+    table.svc td.acts .row { justify-content: flex-start; flex-wrap: wrap; }
+    table.svc .acts-row { justify-content: flex-start; flex-wrap: wrap; }
+    table.svc tr.muted td, table.svc tr.svcdesc td { grid-column: 1 / -1; }
+    table.svc tr.muted, table.svc tr.svcdesc { grid-template-columns: 1fr; padding-top: 0; }
+    table.svc tbody tr.hasdesc { border-bottom: 0; }
+  }
+  .muted { color: var(--dim); }
+  .age-ok { color: var(--ok); }
+  .age-warn { color: var(--warn); }
+  .age-bad { color: var(--bad); }
+  .tabs { display: flex; gap: 4px; margin-bottom: 10px; flex-wrap: wrap; align-items: center; }
+  .tab { padding: 4px 10px; border-radius: 3px; background: var(--panel2); border: 1px solid var(--line); cursor: pointer; font-size: 12.5px; }
+  .tab.on { border-color: var(--acc); color: var(--acc-dark); background: var(--acc-bg); font-weight: 600; }
+  pre {
+    margin: 0; background: var(--panel2); border: 1px solid var(--line); border-radius: 3px;
+    padding: 10px; overflow: auto; max-height: 380px; font-family: var(--mono);
+    font-size: 11.5px; line-height: 1.5; white-space: pre; color: var(--fg);
+  }
+  @media (prefers-color-scheme: dark) {
+    pre { background: #14181d; }
+  }
+  .toast {
+    position: fixed; left: 50%; bottom: 34px; transform: translate(-50%, 140%);
+    background: var(--hdr); color: var(--hdrfg); border: 1px solid var(--line); border-radius: 4px;
+    padding: 9px 14px; max-width: calc(100vw - 32px); font-size: 13px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.3); transition: transform .22s ease;
+    z-index: 30; white-space: pre-wrap; pointer-events: none;
+  }
+  /* пустой тост не должен торчать тёмным квадратом внизу страницы */
+  .toast:not(.show) { visibility: hidden; }
+  .toast.show { transform: translate(-50%, 0); }
+  .toast.err { border-color: var(--bad); color: #ffb4ae; }
+  .hint { color: var(--dim); font-size: 12px; margin-top: 10px; }
+  .hint.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8px; margin: 0 0 10px; }
+  /* формы в духе cbi: слева подпись, справа значение */
+  .fields { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 7px 12px; align-items: center; }
+  .fields > label { color: var(--dim); font-size: 12.5px; }
+  .fields .wide { grid-column: 1 / -1; }
+  /* подсказки/ряды внутри формы занимают всю ширину, а не узкую колонку подписей */
+  .fields > .hint, .fields > .row, .fields > .sub { grid-column: 1 / -1; }
+  @media (max-width: 560px) {
+    .fields { grid-template-columns: 1fr; gap: 2px 0; }
+    .fields > label { margin-top: 6px; }
+  }
+  /* поля без явного type тоже должны попадать под стиль: UA-селектор
+     input[type=text] их не ловит, и в тёмной теме они оставались белыми */
+  input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=submit]):not([type=button]):not([type=reset]),
+  textarea, select {
+    font: 12.5px/1.4 var(--mono); color: var(--fg); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 3px; padding: 6px 8px; width: 100%; min-width: 0;
+  }
+  @media (prefers-color-scheme: dark) {
+    input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=submit]):not([type=button]):not([type=reset]),
+    textarea, select { background: #161b21; }
+  }
+  input::placeholder, textarea::placeholder { color: var(--dim); opacity: .85; }
+  /* Секреты прокси/портала: текст маскируется, но это не type=password —
+     иначе браузер видит «форму входа» и подставляет логин/пароль панели. */
+  input.secret { -webkit-text-security: disc; text-security: disc; }
+  input:focus, textarea:focus, select:focus { outline: 0; border-color: var(--acc); }
+  textarea { resize: vertical; min-height: 44px; }
+  textarea.ini { min-height: 150px; font-size: 11.5px; }
+  .check { display: flex; align-items: center; gap: 7px; color: var(--fg); font-size: 13px; }
+  .check input { width: auto; accent-color: var(--acc); }
+  .pstat { font-family: var(--mono); font-size: 12px; color: var(--dim); margin: 0 0 10px; }
+  .pstat b { color: var(--fg); font-weight: 500; }
+  .pstat .k { color: var(--dim); }
+  .sep { border-top: 1px solid var(--line); margin: 12px 0; }
+  /* Встроенный шелл: выезжает снизу по кнопке «~» в шапке. */
+  .shell {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    display: flex; flex-direction: column;
+    height: 52vh; height: min(58dvh, 470px);
+    background: var(--panel); border-top: 1px solid var(--line);
+    box-shadow: 0 -12px 30px rgba(0, 0, 0, .4);
+    transform: translateY(104%); visibility: hidden;
+    /* visibility прячем с задержкой, чтобы окно успело уехать вниз; при
+       открытии задержки нет — иначе поле ввода остаётся «скрытым» ещё
+       0.22 с и focus() по горячей клавише молча не срабатывает. */
+    transition: transform .22s ease, visibility 0s linear .22s;
+  }
+  .shell.open { transform: none; visibility: visible; transition: transform .22s ease, visibility 0s; }
+  .shell-head {
+    display: flex; align-items: center; gap: 8px; flex: none;
+    padding: 7px 10px; border-bottom: 1px solid var(--line); font-size: 13px;
+    background: var(--panel2);
+  }
+  .shell-head b { font-weight: 600; }
+  .shell-head button { padding: 3px 8px; font-size: 12px; }
+  #shellout {
+    flex: 1 1 auto; min-height: 0; margin: 0; border: 0; border-radius: 0;
+    max-height: none; background: #0d1117; padding: 10px 12px;
+    font-family: var(--mono); font-size: 12px; line-height: 1.45;
+    white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto;
+    -webkit-overflow-scrolling: touch; color: #c6d0da;
+  }
+  #shellform {
+    display: flex; gap: 6px; flex: none;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+  }
+  button.icon.txt { font-family: var(--mono); font-size: 16px; line-height: 1; padding: 4px 8px; }
+  #shellotp {
+    display: flex; align-items: center; gap: 6px; flex: none; flex-wrap: wrap;
+    padding: 8px 10px; border-top: 1px solid var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--panel));
+  }
+  #shellotp[hidden] { display: none; }
+  #shellotpreason { flex: 1 1 100%; font-size: 12px; color: var(--bad); }
+  #shellotpcode { width: 104px; text-align: center; letter-spacing: 3px; }
+  #shellotp button { padding: 5px 9px; font-size: 12px; }
+  .caption { color: var(--dim); font-size: 11.5px; margin: 0 0 6px; letter-spacing: .2px; }
+  .two { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  #proxies .card + .card { margin-top: 12px; }
+  .badge {
+    font-size: 11px; color: var(--dim); border: 1px solid var(--line); border-radius: 999px;
+    padding: 1px 7px; font-weight: 400;
+  }
+  /* --- статус-бар внизу страницы --------------------------------------------- */
+  footer#statusbar {
+    max-width: 1080px; margin: 0 auto; padding: 8px 14px 20px;
+    color: var(--dim); font-size: 11.5px; font-family: var(--mono);
+    display: flex; gap: 6px 18px; flex-wrap: wrap;
+  }
+  @media (max-width: 460px) {
+    header { padding: 8px 10px; }
+    main { padding: 10px 10px 18px; }
+    .brand { font-size: 15px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">pixie<span>panel</span></div>
+  <div class="grow"></div>
+  <button id="shellbtn" class="icon txt" title="терминал (zsh) — клавиша ` или ё" aria-label="терминал" hidden>~</button>
+  <button id="settings" class="icon" title="настройки панели" aria-label="настройки панели">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+    </svg>
+  </button>
+</header>
+
+<!-- Меню-навигация в стиле LuCI: горизонтальные табы, каждая — отдельный экран. -->
+<nav id="nav">
+  <a data-page="status" class="on">Status</a>
+  <a data-page="proxy">Proxy</a>
+  <a data-page="portal">Portal</a>
+  <a data-page="pxe" hidden>PXE</a>
+  <a data-page="logs">Logs</a>
+  <a data-page="system">System</a>
+</nav>
+
+<main>
+  <!-- Службы: LuCI-таблица «что сейчас работает». Настройки модулей — в
+       отдельных вкладках Proxy / Portal / PXE, кнопка «настройки» в строке
+       службы переключает на нужный таб. -->
+  <div class="page" id="page-status">
+    <section class="card" id="unitscard">
+      <h2><span class="lbl">службы</span> <span class="tag">процессы под launchd</span></h2>
+      <div class="card-b">
+        <div class="sub">то, из чего собраны компоненты: перезапуск рвёт соединения этого процесса. «настройки» переключает на вкладку модуля</div>
+        <div class="tw"><table class="svc" id="services"></table></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="page" id="page-proxy" hidden>
+    <section class="card" id="proxycard">
+      <h2><span class="dot" id="pdot"></span><span class="lbl">прокси</span>
+        <span class="badge tag">компонент</span>
+        <span class="tag">SOCKS5 · ssh / warp</span></h2>
+      <div class="card-b">
+        <div class="sub">два независимых выхода в интернет двумя процессами и двумя файлами: <code>pixie-sshtun</code> (etc/sshtun.json) и <code>pixie-warpp</code> (etc/warpp.json). Перезапуск WARP не рвёт SSH-туннель, а правка WARP не касается SSH</div>
+        <div class="hint warn" id="proxyoff" hidden>процессы туннелей остановлены — конфиг можно править, но туннелей нет:
+          <button data-svc="sshtun" data-act="start">запустить ssh</button>
+          <button data-svc="warpp" data-act="start">запустить warp</button></div>
+        <div id="proxies"><div class="muted">загрузка…</div></div>
+        <div class="row" style="margin-top:10px">
+          <button id="pdirect" title="проверить, что интернет вообще есть, без туннеля">проверить напрямую</button>
+        </div>
+        <div class="hint">Пароль/ключ показываются как «••••••»: если не менять поле, останется прежнее значение.</div>
+      </div>
+    </section>
+  </div>
+
+  <div class="page" id="page-portal" hidden>
+    <section class="card" id="portalcard">
+      <h2><span class="dot" id="portaldot"></span><span class="lbl">портал</span>
+        <span class="badge tag">компонент</span>
+        <span class="tag">обратный SSH-туннель наружу</span></h2>
+      <div class="card-b">
+        <div class="sub">телефон держит исходящий ssh-сеанс к публичному туннельному провайдеру и публикует локальные порты. Файл <code>etc/portal.json</code>. Сохранение рвёт сессию и переподключается — публичная ссылка при этом меняется</div>
+        <div class="pstat" id="portalstate">загрузка...</div>
+        <div class="pstat" id="portallink" hidden></div>
+        <div class="fields">
+          <label>включён</label><div class="check"><input type="checkbox" data-pf="enabled"> <span class="muted">держать туннель</span></div>
+          <label for="pf_host">host провайдера</label><input id="pf_host" data-pf="host" placeholder="a.pinggy.io">
+          <label for="pf_port">порт</label><input id="pf_port" type="number" min="1" max="65535" data-pf="port">
+          <label for="pf_user">user (токен провайдера)</label><input id="pf_user" data-pf="user" placeholder="пусто = анонимный режим">
+          <label for="pf_key">ключ клиента (обязателен)</label><input id="pf_key" data-pf="key_file" placeholder="/var/mobile/.ssh/sync_ed25519">
+          <label for="pf_via">endpoint — через что дозвон</label>
+          <select id="pf_via" data-pf="via_mode">
+            <option value="warp">через WARP (SOCKS5 127.0.0.1:1082)</option>
+            <option value="sshtun">через SSHTUN (SOCKS5 127.0.0.1:1081)</option>
+            <option value="direct">напрямую</option>
+            <option value="socks">свой SOCKS5…</option>
+          </select>
+          <div id="pf_sockswrap" hidden>
+            <label for="pf_socks">SOCKS5 адрес</label><input id="pf_socks" data-pf="via_addr" placeholder="host:port" autocomplete="off">
+            <label for="pf_su">socks user</label><input id="pf_su" data-pf="socks_user" placeholder="если нужно" autocomplete="new-password">
+            <label for="pf_sp">socks pass</label><input id="pf_sp" type="text" class="secret" data-pf="socks_pass" placeholder="•••••• = не менять" autocomplete="new-password">
+          </div>
+          <label for="pf_au">SOCKS5 наружу — адрес (только петля)</label><input id="pf_au" data-pf="auth_listen" placeholder="127.0.0.1:1085 — пусто = публиковать без пароля" autocomplete="off">
+          <label for="pf_auu">SOCKS5 наружу — user</label><input id="pf_auu" data-pf="auth_user" placeholder="обязателен, если задан адрес" autocomplete="new-password">
+          <label for="pf_aup">SOCKS5 наружу — pass</label><input id="pf_aup" type="text" class="secret" data-pf="auth_pass" placeholder="•••••• = не менять" autocomplete="new-password">
+          <label for="pf_rotate">ротация ссылки, минут</label><input id="pf_rotate" type="number" min="1" data-pf="rotate_minutes">
+          <label for="pf_ll">ссылка по Funnel — адрес (только петля)</label><input id="pf_ll" data-pf="link_listen" placeholder="127.0.0.1:8093 — пусто = выключено" autocomplete="off">
+          <label for="pf_lp">ссылка по Funnel — секретный путь</label><input id="pf_lp" data-pf="link_path" placeholder="/p/0123456789abcdef" autocomplete="off">
+          <label for="pf_lb">ссылка по Funnel — публичный базовый URL</label><input id="pf_lb" data-pf="link_public_base" placeholder="https://&lt;узел&gt;.&lt;tailnet&gt;.ts.net" autocomplete="off">
+          <div class="hint">листенер отдаёт текущую ссылку туннеля по секретному пути: <code>GET /</code> — текст, <code>GET /state.json</code> — состояние. Публикует его <code>tailscale.sh funnel</code>; смена пути требует повторного запуска скрипта. Без живого tailscaled снаружи недоступно</div>
+          <label for="pf_fwd">форварды</label>
+          <textarea id="pf_fwd" data-pf="forwards" rows="3" placeholder="127.0.0.1:8090 | 0&#10;127.0.0.1:22 | 0"></textarea>
+          <div class="hint">строка: <code>local | remote_port</code>. local — сервис на телефоне, remote_port — порт у провайдера (0 — назначит сам). Чтобы публиковать sshd, добавьте <code>127.0.0.1:22 | 0</code> — вход только по ключам из authorized_keys</div>
+          <div class="hint">внешний SOCKS5 с паролем: укажите адрес <code>127.0.0.1:1085</code>, user и pass, а в форвардах — <code>127.0.0.1:1085 | 0</code>. Порт слушает только петлю; провайдер публикует его наружу, и без пары user/pass клиента не пустит. Сам SSHTUN при этом остаётся без учётки</div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="primary" data-pact="psave">сохранить</button>
+          <button data-svc="portal" data-act="restart" title="перезапустить pixie-portal — сессия поднимется заново, ссылка сменится">перезапустить pixie-portal</button>
+        </div>
+        <div class="hint">Другой провайдер (не pinggy): поменяйте host/port/user и форварды; ссылка ищется в баннере/служебной сессии — pinggy печатает её там же. Для TCP-протоколов (v2ray VMess без ws) нужен провайдер с TCP-туннелями: бесплатный HTTP-режим pinggy пропускает только HTTP/WebSocket.</div>
+      </div>
+    </section>
+  </div>
+
+  <div class="page" id="page-pxe" hidden>
+    <section class="card" id="pxe">
+      <h2><span class="dot" id="pxedot"></span><span class="lbl">pxe</span>
+        <span class="badge tag">компонент</span>
+        <span class="tag">загрузка по сети</span></h2>
+      <div class="card-b">
+        <div class="sub">proxyDHCP → TFTP → NBD/NFS: с этим модулем гость грузится с телефона. Без него (pixie-sshtun, pixie-warpp) прокси и панель работают как обычно.</div>
+        <div class="pstat" id="pxestate">—</div>
+        <div class="two">
+          <div>
+            <div class="caption">артефакты на :80</div>
+            <div id="artifacts"></div>
+          </div>
+          <div>
+            <div class="caption">persist — NFS-зеркало клиента</div>
+            <div id="persist"></div>
+          </div>
+        </div>
+        <div class="hint">Список портов и клиентов NBD/NFS — во вкладке Status, в строке службы.</div>
+      </div>
+    </section>
+  </div>
+
+  <div class="page" id="page-logs" hidden>
+    <section class="card logs">
+      <h2><span class="lbl">логи</span></h2>
+      <div class="card-b">
+        <div class="tabs" id="logtabs">
+          <span class="grow"></span>
+          <span class="tab" id="follow">следить: вкл</span>
+        </div>
+        <pre id="log">—</pre>
+        <div class="hint" id="loghint">Панель живёт внутри своего процесса: остановить его отсюда нельзя, только перезапустить.</div>
+      </div>
+    </section>
+  </div>
+
+  <div class="page" id="page-system" hidden>
+    <section class="card">
+      <h2><span class="lbl">безопасность</span> <span class="badge tag">панель</span></h2>
+      <div class="card-b">
+        <div class="sub">пароль обязателен, если панель смотрит наружу: Tailscale Funnel, обратный прокси, проброс порта</div>
+        <div class="pstat" id="secstate">—</div>
+        <div class="fields">
+          <label>логин</label>
+          <input data-f="user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="admin">
+          <label>новый пароль</label>
+          <input data-f="password" type="password" autocomplete="new-password" placeholder="пусто = не менять">
+          <label>текущий пароль</label>
+          <input data-f="current_password" type="password" autocomplete="current-password" placeholder="нужен, если пароль уже задан">
+          <label>сессия, ч</label>
+          <input data-f="ttl_hours" type="number" min="1" max="720" step="1" placeholder="12">
+          <label>включена</label>
+          <div class="check"><input type="checkbox" data-f="enabled"> <span class="muted">требовать вход</span></div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button data-sact="save" class="primary">сохранить</button>
+          <button data-sact="logout">выйти</button>
+        </div>
+        <div class="hint">Пустой «новый пароль» оставляет прежний. Смена пароля разлогинивает все устройства; этот браузер получит новую сессию.</div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer id="statusbar">
+  <span id="sb-ip">—</span>
+  <span id="sb-host"></span>
+  <span id="sb-up"></span>
+  <span id="sb-time"></span>
+</footer>
+
+<!-- Встроенный шелл (iOS-сборка): выезжает снизу по кнопке «~». Ввод
+     построчный — Enter отправляет строку в pty; Ctrl-C отдельной кнопкой,
+     потому что стрелок и Ctrl в мобильной клавиатуре нет. -->
+<div class="shell" id="shell">
+  <div class="shell-head">
+    <span class="dot" id="shdot"></span>
+    <b>zsh</b>
+    <span class="muted" id="shstate">не открыт</span>
+    <span class="grow"></span>
+    <button data-shact="ctrlc" title="прервать (Ctrl-C)">^C</button>
+    <button data-shact="clear">очистить</button>
+    <button data-shact="hide">свернуть</button>
+  </div>
+  <pre id="shellout"></pre>
+  <form id="shellform" autocomplete="off">
+    <input id="shellin" type="text" spellcheck="false" autocapitalize="none" autocorrect="off"
+           enterkeyhint="send" placeholder="команда — Enter отправит">
+    <button class="primary" type="submit">ввод</button>
+  </form>
+  <!-- Подтверждение опасной команды: код из того же Google Authenticator,
+       что и на SSH. -->
+  <form id="shellotp" hidden>
+    <span id="shellotpreason"></span>
+    <input id="shellotpcode" type="text" inputmode="numeric" autocomplete="one-time-code"
+           maxlength="6" spellcheck="false" placeholder="6 цифр">
+    <button class="primary" type="submit">подтвердить</button>
+    <button type="button" data-shact="otpcancel">отмена</button>
+  </form>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script nonce="{{nonce}}">
+const $ = (id) => document.getElementById(id);
+// BASE — адрес, по которому открыта панель (/panel/youthoughtitwasgone).
+// Путь задаётся флагом -panel-path, поэтому все запросы и переходы строятся
+// от него, а не от жёсткого /panel.
+const BASE = location.pathname.replace(/\/+$/, '');
+const state = {
+  status: null,
+  logSvc: '',
+  logSig: '',
+  follow: true,
+  busy: new Set(),
+  token: localStorage.getItem('panelToken') || '',
+  proxyConfig: null,
+  proxyStatus: {},
+  proxyAlive: false,
+  auth: {},
+  secDirty: false,
+  page: 'status',
+  // Состояние встроенного шелла: id сессии, смещение в её буфере и экран
+  // (строки + курсор), куда дописывается вывод.
+  shell: { id: '', since: 0, busy: false, ctrl: null, pending: null, screen: { lines: [''], row: 0, col: 0 } },
+};
+
+// SETTINGS_CARDS — служба → вкладка её настроек. ssh и warp — два разных
+// юнита, но настраиваются в одной вкладке «прокси»: у каждого выхода свой
+// файл, поэтому вкладка общая и правит оба.
+const SETTINGS_CARDS = { sshtun: 'proxy', warpp: 'proxy', proxy: 'proxy', portal: 'portal', pxe: 'pxe' };
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function bytes(n) {
+  if (n == null) return '—';
+  const u = ['Б','КиБ','МиБ','ГиБ'];
+  let i = 0, v = n;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return (i === 0 ? v : v.toFixed(v < 10 ? 1 : 0)) + ' ' + u[i];
+}
+function age(sec) {
+  if (sec == null) return '—';
+  if (sec < 90) return sec + ' с';
+  if (sec < 5400) return Math.round(sec / 60) + ' мин';
+  if (sec < 172800) return (sec / 3600).toFixed(1) + ' ч';
+  return Math.round(sec / 86400) + ' дн';
+}
+function ageClass(sec) {
+  if (sec == null) return 'muted';
+  if (sec < 300) return 'age-ok';
+  if (sec < 900) return 'age-warn';
+  return 'age-bad';
+}
+function fmtTime(iso) {
+  if (!iso) return '—';
+  // Клиент пишет время без зоны, но по UTC; JS без 'Z' принял бы его за
+  // локальное и показал бы сдвиг на часовой пояс.
+  const s = /(Z|[+-]\d\d:?\d\d)$/.test(iso) ? iso : iso + 'Z';
+  const d = new Date(s);
+  if (isNaN(d)) return iso;
+  return d.toLocaleString('ru-RU', { hour12: false });
+}
+function toast(msg, err) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (err ? ' err' : '');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { t.className = 'toast'; }, 4200);
+}
+
+// copyText — копирование в буфер. На http в LAN navigator.clipboard может быть
+// недоступен (нужен secure context), поэтому есть запасной путь через
+// временный textarea + execCommand.
+function copyText(text) {
+  const fallback = () => {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    toast(ok ? 'скопировано' : 'не удалось скопировать', !ok);
+  };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(() => toast('скопировано')).catch(fallback);
+    return;
+  }
+  fallback();
+}
+
+async function api(path, opts = {}) {
+  const headers = Object.assign({}, opts.headers || {});
+  if (state.token) headers['X-Panel-Token'] = state.token;
+  if (opts.body) headers['Content-Type'] = 'application/json';
+  const res = await fetch(path, Object.assign({ cache: 'no-store' }, opts, { headers }));
+  if (res.status === 401) {
+    // Сервер сам говорит, чего не хватает: пароля (→ страница входа) или
+    // токена (старый режим -panel-token, спрашиваем prompt'ом).
+    if (res.headers.get('X-Panel-Auth') === 'password') {
+      location.href = BASE + '/login';
+      throw new Error('нужна авторизация');
+    }
+    const t = prompt('Панель защищена токеном (-panel-token). Введи его:', state.token);
+    if (!t) throw new Error('нужен токен');
+    state.token = t.trim();
+    localStorage.setItem('panelToken', state.token);
+    return api(path, opts);
+  }
+  if (!res.ok) {
+    const txt = (await res.text()).trim();
+    let data = {};
+    try { data = JSON.parse(txt) || {}; } catch (_) { /* не JSON */ }
+    const err = new Error(data.error || txt || ('HTTP ' + res.status));
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+  return res.json();
+}
+
+// switchTab — навигация в стиле LuCI: показывает одну страницу-«экран»,
+// остальные прячет. Состояние в state.page переживает автоопрос статуса.
+function switchTab(name) {
+  state.page = name;
+  document.querySelectorAll('#nav a[data-page]').forEach((a) => {
+    a.classList.toggle('on', a.dataset.page === name);
+  });
+  document.querySelectorAll('.page').forEach((p) => {
+    p.hidden = p.id !== 'page-' + name;
+  });
+  window.scrollTo({ top: 0 });
+}
+
+function renderStatus(s) {
+  state.status = s;
+  const time = new Date(s.now).toLocaleTimeString('ru-RU', { hour12: false });
+  // Хост/ip/uptime/время — только в статус-баре внизу, шапка держит лишь лого.
+  $('sb-ip').textContent = s.ip || '—';
+  $('sb-host').textContent = s.hostname || '';
+  $('sb-up').textContent = 'uptime ' + (s.uptime || '—');
+  $('sb-time').textContent = time;
+  renderServices(s.services);
+  renderLogTabs(s.services);
+  renderProxyStats(s.proxies, s.proxy_alive);
+  // Кнопка «~» — только там, где реально есть script и zsh (iOS-сборка).
+  $('shellbtn').hidden = !s.shell;
+  // PXE-вкладка есть только там, где модуль собран (cmd/pixie).
+  const pxeOn = !!s.pxe;
+  const navPxe = document.querySelector('#nav a[data-page="pxe"]');
+  if (navPxe) navPxe.hidden = !pxeOn;
+  if (!pxeOn && state.page === 'pxe') switchTab('status');
+  if (pxeOn) {
+    renderPXEState(s.services);
+    renderPersist(s.persist);
+    renderArtifacts(s.artifacts);
+  }
+  renderSecurity(s.auth || {});
+}
+
+// --- настройки модулей ----------------------------------------------------
+// settingsExists — есть ли вкладка настроек в этой сборке: у pixie-sshtun нет
+// pxe, и кнопка в строке службы вела бы в пустоту.
+function settingsExists(id, s) {
+  if (id === 'pxe') return !!s.pxe;
+  return true;
+}
+
+// renderPXEState — строка состояния внутри PXE-карточки: сколько портов открыто
+// и кого именно оборвёт перезапуск.
+function renderPXEState(svcs) {
+  const svc = (svcs || []).find((x) => x.name === 'pxe');
+  const box = $('pxestate');
+  const dot = $('pxedot');
+  if (dot) dot.className = 'dot ' + (svc && svc.pid > 0 ? 'ok' : svc && svc.error ? 'bad' : '');
+  if (!svc) {
+    box.innerHTML = '<span class="muted">служба PXE не запущена</span>';
+    return;
+  }
+  const open = (svc.ports || []).filter((p) => p.open).length;
+  const total = (svc.ports || []).length;
+  const live = (svc.clients || []).filter((c) => c.count > 0);
+  box.innerHTML =
+    `<span class="k">state</span> <b>${esc(svc.state || '—')}</b>` +
+    ` · <span class="k">портов</span> ${open}/${total}` +
+    ` · <span class="k">клиентов</span> ${live.length ? live.map((c) => `${esc(c.name)} ${c.count}`).join(' · ') : '0'}` +
+    (svc.pid ? ` · <span class="k">pid</span> ${svc.pid}` : '') +
+    (!svc.pid ? ` <button data-svc="pxe" data-act="start">запустить pxe</button>` : '') +
+    (svc.error ? `<div class="hint warn" style="margin:6px 0 0">${esc(svc.error)}</div>` : '');
+}
+
+// renderLogTabs строит вкладки из реальных юнитов: у каждого компонента свой
+// файл лога, поэтому список вкладок не прибит гвоздями.
+function renderLogTabs(svcs) {
+  const tabs = [];
+  for (const svc of svcs || []) {
+    const p = (svc.logs || [])[0];
+    if (p) tabs.push({ svc: svc.name, label: p.split('/').pop() });
+  }
+  if (!tabs.length) return;
+  const sig = tabs.map((t) => t.svc + ':' + t.label).join('|');
+  if (sig === state.logSig) {
+    if (!tabs.some((t) => t.svc === state.logSvc)) state.logSvc = tabs[0].svc;
+    return;
+  }
+  state.logSig = sig;
+  if (!tabs.some((t) => t.svc === state.logSvc)) state.logSvc = tabs[0].svc;
+  const box = $('logtabs');
+  const follow = $('follow');
+  box.innerHTML = tabs.map((t) =>
+    `<span class="tab ${t.svc === state.logSvc ? 'on' : ''}" data-svc="${esc(t.svc)}">${esc(t.label)}</span>`
+  ).join('') + '<span class="grow"></span>';
+  box.appendChild(follow);
+}
+
+function renderSecurity(a, force) {
+  state.auth = a;
+  const box = $('secstate');
+  if (!box) return;
+  if (a.enabled) {
+    box.innerHTML = `<b>включена</b> · user ${esc(a.user || '—')} · сессия ${a.ttl_hours || 12} ч` +
+      (a.public ? ' · панель отдаётся отдельным портом' : '');
+  } else {
+    box.innerHTML = '<b>выключена</b> — панель доступна всем, кто видит порт' +
+      (a.public ? ' (а отдельный порт смотрит наружу!)' : '');
+  }
+  // Поля заполняем, пока человек ничего не правил с последнего заполнения
+  // (state.secDirty): иначе автообновление статуса раз в 5 с перетирало бы то,
+  // что человек в этот момент правит. force нужен при загрузке — чтобы
+  // значения из конфига появились сразу.
+  if (state.secDirty && !force) return;
+  document.querySelector('[data-f="enabled"]').checked = !!a.enabled;
+  const user = document.querySelector('[data-f="user"]');
+  if (force) user.value = a.user || '';
+  else if (a.user && !user.value) user.value = a.user;
+  const ttl = document.querySelector('[data-f="ttl_hours"]');
+  if (force || !ttl.value) ttl.value = a.ttl_hours || 12;
+  if (force) {
+    document.querySelector('[data-f="password"]').value = '';
+    document.querySelector('[data-f="current_password"]').value = '';
+    state.secDirty = false;
+  }
+}
+
+async function saveSecurity() {
+  const val = (f) => (document.querySelector(`[data-f="${f}"]`) || {}).value || '';
+  const body = {
+    enabled: !!document.querySelector('[data-f="enabled"]').checked,
+    user: val('user'),
+    password: val('password'),
+    current_password: val('current_password'),
+    ttl_hours: parseInt(val('ttl_hours'), 10) || 12,
+  };
+  try {
+    const r = await api(BASE + '/api/auth', { method: 'POST', body: JSON.stringify(body) });
+    document.querySelector('[data-f="password"]').value = '';
+    document.querySelector('[data-f="current_password"]').value = '';
+    state.secDirty = false;
+    toast(r.enabled ? 'вход по паролю включён: ' + r.user : 'авторизация выключена');
+    await refresh();
+  } catch (e) {
+    toast('безопасность: ' + e.message, true);
+  }
+}
+
+async function logoutPanel() {
+  try {
+    await api(BASE + '/api/logout', { method: 'POST', body: '{}' });
+  } catch (_) { /* уже не авторизован — всё равно уходим на вход */ }
+  location.href = BASE + '/login';
+}
+
+// Шестерёнка в шапке и кнопка «настройки» в строке службы ведут на вкладки:
+// настроек безопасности теперь — вкладка System.
+function openSettings() {
+  // force: каждое открытие вкладки показывает то, что реально в конфиге, а не
+  // недописанную правку из прошлого раза.
+  renderSecurity(state.auth || {}, true);
+  switchTab('system');
+}
+
+function renderServices(list) {
+  const box = $('services');
+  if (!box) return;
+  // LuCI-таблица: колонки служба | статус | pid/uptime | порты | действия.
+  box.innerHTML =
+    '<thead><tr><th>служба</th><th>статус</th><th>pid · uptime</th><th>порты</th><th></th></tr></thead>' +
+    '<tbody>' + list.map((svc) => {
+    const up = svc.loaded && svc.pid > 0;
+    // ports может прийти null: у сервиса без портов Go отдаёт nil-срез.
+    // Без этого guard'а TypeError убивает renderServices целиком — и в панели
+    // пропадают ВСЕ кнопки управления, а не только у проблемного сервиса.
+    const ports = (svc.ports || []).map((p) =>
+      `<span class="chip ${p.open ? 'on' : 'off'}" title="${p.proto.toUpperCase()} ${p.port} ${p.open ? 'открыт' : 'закрыт'}">${p.port}<span class="muted">/${p.proto}</span></span>`
+    ).join('');
+    const live = (svc.clients || []).filter((c) => c.count > 0);
+    const clientChips = live.map((c) =>
+      `<span class="chip on" title="живых соединений">${esc(c.name)} ${c.count}</span>`
+    ).join('');
+    const busy = state.busy.has(svc.name);
+    // «настройки» — только у служб, у которых вкладка настроек есть в этой
+    // сборке: proxy и pxe (только cmd/pixie).
+    const cfg = SETTINGS_CARDS[svc.name];
+    const cfgBtn = cfg && settingsExists(cfg, state.status || {})
+      ? `<button data-cfg="${cfg}">настройки</button>`
+      : '';
+    const actions = [];
+    if (!up) {
+      actions.push(`<button class="primary" data-svc="${esc(svc.label)}" data-act="start" ${busy ? 'disabled' : ''}>запустить</button>`);
+    } else {
+      actions.push(`<button class="primary" data-svc="${esc(svc.label)}" data-act="restart" ${busy ? 'disabled' : ''}>перезапустить</button>`);
+      if (svc.can_stop) {
+        actions.push(`<button class="danger" data-svc="${esc(svc.label)}" data-act="stop" ${busy ? 'disabled' : ''}>остановить</button>`);
+      }
+    }
+    const portsCell = (ports ? `<div class="ports">${ports}</div>` : '') +
+      (clientChips ? `<div class="muted" style="font-size:11px;margin-top:3px">клиенты: ${clientChips}</div>` : '');
+    const warn = live.some((c) => c.name.startsWith('nbd'))
+      ? '<div class="hint warn">NBD подключён: это rootfs работающего клиента. Перезапуск процесса уронит его до перезагрузки.</div>'
+      : '';
+    const stateCell = up
+      ? '<span class="dot ok"></span> запущен'
+      : (svc.loaded ? '<span class="dot bad"></span> остановлен' : '<span class="dot bad"></span> не загружен');
+    const hasDesc = !!(svc.desc || svc.error || warn);
+    return `
+    <tr${hasDesc ? ' class="hasdesc"' : ''}>
+      <td><b>${esc(svc.name)}</b><br><span class="muted" style="font-size:11.5px">${esc(svc.label)}</span></td>
+      <td class="svcst">${stateCell}</td>
+      <td class="mono">pid ${svc.pid || '—'}<br>up ${esc(svc.uptime || '—')} · exit ${esc(svc.last_exit ?? '—')}</td>
+      <td>${portsCell}</td>
+      <td class="acts"><div class="row acts-row">${actions.join('')}${cfgBtn}</div></td>
+    </tr>${hasDesc ? `
+    <tr class="muted svcdesc" style="font-size:12px">
+      <td colspan="5" style="font-family:inherit">${esc(svc.desc)}${svc.error ? ` — <span style="color:var(--bad)">${esc(svc.error)}</span>` : ''}${warn}</td>
+    </tr>` : ''}`;
+  }).join('') + '</tbody>';
+}
+
+function renderPersist(p) {
+  const cls = ageClass(p.age_sec);
+  $('persist').innerHTML = `
+    <table>
+      <tr><td>последний sync</td><td class="r ${cls}">${esc(fmtTime(p.last_sync))}<br><span class="${cls}">${age(p.age_sec)} назад</span></td></tr>
+      <tr><td>зеркало</td><td class="r">${esc(p.files ?? '—')} файлов · ${bytes(p.bytes)}</td></tr>
+      <tr><td>image-id</td><td class="r">${esc(p.image_id || '—')}</td></tr>
+      <tr><td>upper mtime</td><td class="r muted">${esc(fmtTime(p.upper_mtime))}</td></tr>
+    </table>
+    ${p.error ? `<div class="hint">${esc(p.error)}</div>` : ''}`;
+}
+
+function renderArtifacts(files) {
+  $('artifacts').innerHTML = `<table>${files.map((f) => `
+    <tr>
+      <td>${esc(f.name)}</td>
+      <td class="r">${f.error ? `<span class="muted">${esc(f.error)}</span>` : bytes(f.size)}</td>
+      <td class="r muted">${esc((f.mtime || '').replace('T', ' ').replace('Z', ''))}</td>
+    </tr>`).join('')}</table>`;
+}
+
+// --- прокси ---------------------------------------------------------------
+
+function dotClass(st) {
+  if (!st) return '';
+  if (st.state === 'error') return 'bad';
+  if (st.state === 'reconnecting') return 'warn';
+  if (st.state === 'off') return '';
+  return 'ok';
+}
+
+function proxyStatsHTML(st) {
+  const bits = [
+    `<span class="k">state</span> <b>${esc(st.state || '—')}</b>`,
+    `<span class="k">active</span> ${st.active}`,
+    `<span class="k">total</span> ${st.total}`,
+    `<span class="k">↑</span> ${bytes(st.bytes_up)} <span class="k">↓</span> ${bytes(st.bytes_down)}`,
+  ];
+  if (st.upstream) bits.splice(1, 0, `<span class="k">via</span> ${esc(st.upstream)}`);
+  if (st.method) bits.splice(1, 0, `<span class="k">method</span> ${esc(st.method)}`);
+  if (st.denied) bits.push(`<span class="k">denied</span> ${st.denied}`);
+  if (st.handshake_age) bits.push(`<span class="k">handshake</span> ${age(st.handshake_age)} назад`);
+  if (st.since) bits.push(`<span class="k">since</span> ${esc(fmtTime(st.since))}`);
+  let out = bits.join(' · ');
+  // Строка «выход в сеть» — главное, что нужно видеть: путь работает или нет.
+  const e = st.egress;
+  if (e) {
+    const cls = e.ok ? 'ok' : 'warn';
+    out += `<div class="hint ${cls}" style="margin:6px 0 0">` +
+      `<b>${e.ok ? 'выход в сеть есть' : 'выхода в сеть нет'}</b>` +
+      (e.ok ? ` · ${esc(e.exit_ip || '—')} · ${e.ms} мс` : ` · ${esc(e.error || '—')}`) +
+      (e.at ? ` <span class="muted">(${esc(fmtTime(e.at))})</span>` : '') +
+      `</div>`;
+  } else {
+    out += `<div class="hint" style="margin:6px 0 0">выход в сеть: ещё не проверялся</div>`;
+  }
+  if (st.error) out += `<div class="hint warn" style="margin:6px 0 0">${esc(st.error)}</div>`;
+  if (st.http) {
+    const h = st.http;
+    const port = h.port ? ':' + h.port : '';
+    out += `<div class="hint" style="margin:6px 0 0">http ${esc(h.state || '—')}${port}` +
+      ` · total ${h.total || 0} · ↑ ${bytes(h.bytes_up)} ↓ ${bytes(h.bytes_down)}` +
+      (h.denied ? ` · denied ${h.denied}` : '') + `</div>`;
+  }
+  return out;
+}
+
+function renderProxyStats(list, alive) {
+  const byName = {};
+  (list || []).forEach((p) => { byName[p.name] = p; });
+  state.proxyStatus = byName;
+  state.proxyAlive = alive !== false;
+  for (const name of ['ssh', 'warp']) {
+    const st = byName[name];
+    // Каждый прокси живёт в своём процессе: один может лежать, пока второй
+    // работает, поэтому «alive» берём из его собственного снимка.
+    const up = !!st && st.alive !== false;
+    const box = document.querySelector(`[data-pstat="${name}"]`);
+    if (box) {
+      box.innerHTML = !up
+        ? '<span class="muted">процесс не запущен или не отвечает — туннеля нет</span>'
+        : proxyStatsHTML(st);
+    }
+    const dot = document.querySelector(`[data-dot="${name}"]`);
+    if (dot) dot.className = 'dot ' + (up ? dotClass(st) : '');
+  }
+  // Плашка «прокси не запущен» с кнопкой запуска — правее заголовка карточки.
+  const off = $('proxyoff');
+  if (off) off.hidden = state.proxyAlive;
+  const states = ['ssh', 'warp'].map((n) => {
+    const st = byName[n];
+    return st && st.alive !== false ? dotClass(st) : '';
+  });
+  $('pdot').className = 'dot ' + (!state.proxyAlive ? ''
+    : states.includes('bad') ? 'bad'
+    : states.includes('ok') ? (states.includes('warn') ? 'warn' : 'ok') : '');
+}
+
+function pfield(name, key, label, value, opts = {}) {
+  const id = `p_${name}_${key.replace(/[.\-]/g, '_')}`;
+  const attrs = `data-f="${key}" id="${id}"`;
+  const ph = esc(opts.ph || '');
+  // Автозаполнение браузера здесь — враг: в поля SOCKS/SSH он подставляет
+  // сохранённый логин панели («admin») и её пароль, и сохранение уносит это
+  // в конфиг. Поэтому секрет — не type=password (браузер ищет именно его),
+  // а текст с CSS-маскировкой; user помечаем как «не логин».
+  const secret = opts.type === 'password';
+  const ac = opts.autocomplete || (secret ? 'new-password' : 'off');
+  if (opts.textarea) {
+    return `<label for="${id}">${esc(label)}</label>
+      <textarea ${attrs} class="wide ${opts.cls || ''}" rows="${opts.rows || 3}" placeholder="${ph}">${esc(value ?? '')}</textarea>`;
+  }
+  return `<label for="${id}">${esc(label)}</label>
+    <input ${attrs} type="${secret ? 'text' : (opts.type || 'text')}" class="${secret ? 'secret' : ''}" value="${esc(value ?? '')}" placeholder="${ph}" autocomplete="${ac}" autocapitalize="none" spellcheck="false" ${opts.extra || ''}>`;
+}
+
+function proxyCard(name, cfg) {
+  cfg = cfg || {};
+  const ssh = cfg.ssh || {};
+  const warp = cfg.warp || {};
+  const via = String(ssh.via || '').trim();
+  const viaLow = via.toLowerCase();
+  // via в конфиге: "" — напрямую, "warp" — через WARP телефона, иначе host:port.
+  const viaMode = (viaLow === '' || viaLow === 'direct' || viaLow === 'none' || viaLow === 'off') ? 'direct'
+    : viaLow === 'warp' ? 'warp' : 'socks';
+  const viaAddr = viaMode === 'socks' ? via : '';
+  const common = [
+    `<label>включён</label><div class="check"><input type="checkbox" data-f="enabled" ${cfg.enabled ? 'checked' : ''}> <span class="muted">принимать клиентов</span></div>`,
+    pfield(name, 'listen', 'listen', cfg.listen, { ph: name === 'ssh' ? '0.0.0.0:1081' : '0.0.0.0:1082' }),
+    pfield(name, 'user', 'socks user', cfg.user, { ph: 'пусто = без авторизации', autocomplete: 'new-password' }),
+    pfield(name, 'password', 'socks pass', cfg.password, { type: 'password', ph: 'пусто = без авторизации' }),
+    pfield(name, 'allow', 'allow', (cfg.allow || []).join(', '), { ph: 'пусто = -allow процесса' }),
+    `<label>http-прокси</label><div class="check"><input type="checkbox" data-f="http.enabled" ${(cfg.http || {}).enabled ? 'checked' : ''}> <span class="muted">HTTP(S) на этом же туннеле</span></div>`,
+    pfield(name, 'http.listen', 'http listen', (cfg.http || {}).listen, { ph: name === 'ssh' ? '0.0.0.0:1083' : '0.0.0.0:1084' }),
+  ];
+  let extra;
+  if (name === 'ssh') {
+    extra = `<div class="sep"></div><div class="fields">
+      ${pfield(name, 'ssh.host', 'ssh host', ssh.host, { ph: '192.168.1.10' })}
+      ${pfield(name, 'ssh.port', 'ssh port', ssh.port || 22, { type: 'number', extra: 'min="1" max="65535"' })}
+      ${pfield(name, 'ssh.user', 'ssh user', ssh.user, { ph: 'user', autocomplete: 'new-password' })}
+      ${pfield(name, 'ssh.password', 'ssh pass', ssh.password, { type: 'password', ph: 'или ключ ниже' })}
+      ${pfield(name, 'ssh.key_file', 'key file', ssh.key_file || '', { ph: '/var/mobile/pixie/etc/id_ed25519' })}
+      ${pfield(name, 'ssh.host_key', 'host key', ssh.host_key || '', { ph: 'SHA256:… (пусто = без пина)' })}
+      ${pfield(name, 'ssh.keepalive', 'keepalive', ssh.keepalive || 30, { type: 'number', extra: 'min="0" max="3600"' })}
+    </div>
+    <div class="sep"></div><div class="fields">
+      <label for="p_${name}_viamode">выход</label>
+      <select data-f="ssh.via.mode" id="p_${name}_viamode">
+        <option value="direct" ${viaMode === 'direct' ? 'selected' : ''}>напрямую</option>
+        <option value="warp" ${viaMode === 'warp' ? 'selected' : ''}>через WARP телефона (127.0.0.1:1082)</option>
+        <option value="socks" ${viaMode === 'socks' ? 'selected' : ''}>через свой SOCKS5</option>
+      </select>
+      <div data-via="socks" ${viaMode === 'socks' ? '' : 'hidden'}>
+        ${pfield(name, 'ssh.via.addr', 'SOCKS5 адрес', viaAddr, { ph: 'host:port (socks5:// необязателен)' })}
+      </div>
+    </div>
+    <div class="hint">«через WARP» нужен, когда провайдер режет IP SSH-сервера: дозвон идёт в собственный WARP (карточка warp должна быть запущена), а имя резолвит уже туннель</div>
+    <div class="hint">приватный ключ — текстом (если не задан key file)</div>
+    <textarea data-f="ssh.key" rows="3" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----">${esc(ssh.key || '')}</textarea>`;
+  } else {
+    extra = warpFields(name, warp);
+  }
+  return `<section class="card" data-proxy="${name}">
+    <h2><span class="dot" data-dot="${name}"></span><span class="lbl">${name}</span> <span class="tag">SOCKS5</span></h2>
+    <div class="card-b">
+    <div class="sub">${name === 'ssh' ? 'CONNECT уходит через SSH-туннель (процесс pixie-sshtun, файл etc/sshtun.json); дозвон до сервера — напрямую или через WARP' : 'CONNECT уходит через Cloudflare WARP (процесс pixie-warpp, файл etc/warpp.json; транспорт подбирается сам)'}</div>
+    <div class="pstat" data-pstat="${name}">…</div>
+    <div class="fields">${common.join('')}</div>
+    ${extra}
+    <div class="row" style="margin-top:10px">
+      <button class="primary" data-pact="save">сохранить</button>
+      <button data-pact="restart" data-pname="${name}" title="перезапустить ${name === 'ssh' ? 'pixie-sshtun' : 'pixie-warpp'} — живые соединения этого выхода прервутся">перезапустить ${name === 'ssh' ? 'pixie-sshtun' : 'pixie-warpp'}</button>
+      <button data-pact="test" data-pname="${name}">проверить выход</button>
+    </div>
+    </div>
+  </section>`;
+}
+
+function warpFields(name, warp) {
+  const m = warp.masque || {};
+  const mode = (warp.mode || 'masque').toLowerCase();
+  const wg = mode === 'wireguard';
+  const proto = (m.protocol || '').toLowerCase();
+  return `<div class="sep"></div>
+    <div class="fields">
+      <label for="p_${name}_mode">транспорт</label>
+      <select data-f="warp.mode" id="p_${name}_mode">
+        <option value="masque" ${wg ? '' : 'selected'}>MASQUE (TCP/443 — обходит DPI)</option>
+        <option value="wireguard" ${wg ? 'selected' : ''}>WireGuard (UDP 2408)</option>
+      </select>
+      ${pfield(name, 'warp.mtu', 'mtu', warp.mtu || 1280, { type: 'number', extra: 'min="576" max="9000"' })}
+    </div>
+    <div data-when="masque">
+      <div class="fields">
+        <label for="p_${name}_proto">протокол</label>
+        <select data-f="warp.masque.protocol" id="p_${name}_proto">
+          <option value="" ${proto === '' ? 'selected' : ''}>авто — h3/IPv6 → h3/IPv4 → h2</option>
+          <option value="h3" ${proto === 'h3' ? 'selected' : ''}>сначала HTTP/3 (UDP 443)</option>
+          <option value="h2" ${proto === 'h2' ? 'selected' : ''}>сначала HTTP/2 (TCP 443)</option>
+        </select>
+        ${pfield(name, 'warp.masque.sni', 'sni', m.sni || '', { ph: 'www.cloudflare.com — подмена имени для DPI' })}
+        ${pfield(name, 'warp.masque.endpoint', 'endpoint', m.endpoint || '', { ph: 'пусто = из аккаунта' })}
+        ${pfield(name, 'warp.masque.keepalive', 'keepalive', m.keepalive || 30, { type: 'number', extra: 'min="0" max="3600"' })}
+        <label>пиннинг</label>
+        <div class="check"><input type="checkbox" data-f="warp.masque.insecure" ${m.insecure ? 'checked' : ''}> <span class="muted">не проверять ключ эндпоинта</span></div>
+      </div>
+      <div class="hint">аккаунт — JSON из <code>usque register</code>, или создайте кнопкой ниже</div>
+      <textarea data-f="warp.masque.account" class="ini" rows="9" placeholder="{&#10;  &quot;private_key&quot;: &quot;…&quot;,&#10;  &quot;endpoint_h2_v4&quot;: &quot;162.159.198.2&quot;,&#10;  &quot;endpoint_pub_key&quot;: &quot;-----BEGIN PUBLIC KEY-----…&quot;,&#10;  &quot;ipv4&quot;: &quot;172.16.0.2&quot;&#10;}">${esc(m.account || '')}</textarea>
+      <div class="row" style="margin-top:8px">
+        <button data-pact="register" data-pname="${name}">создать аккаунт WARP</button>
+      </div>
+    </div>
+    <div data-when="wireguard">
+      <div class="hint">wg-quick INI — целиком вывод <code>wgcf generate</code></div>
+      <textarea data-f="warp.config" class="ini" rows="10" placeholder="[Interface]&#10;PrivateKey = …&#10;Address = 172.16.0.2/32&#10;DNS = 1.1.1.1&#10;&#10;[Peer]&#10;PublicKey = …&#10;Endpoint = engage.cloudflareclient.com:2408&#10;AllowedIPs = 0.0.0.0/0, ::/0">${esc(warp.config || '')}</textarea>
+    </div>`;
+}
+
+// syncWarpMode показывает только поля выбранного транспорта.
+function syncWarpMode() {
+  document.querySelectorAll('[data-proxy="warp"]').forEach((card) => {
+    const sel = card.querySelector('[data-f="warp.mode"]');
+    const mode = sel && sel.value ? sel.value.toLowerCase() : 'masque';
+    card.querySelectorAll('[data-when]').forEach((el) => {
+      el.style.display = el.dataset.when === mode ? '' : 'none';
+    });
+  });
+}
+
+// syncViaMode показывает поле адреса SOCKS5 только для режима «свой SOCKS5».
+function syncViaMode() {
+  const card = document.querySelector('[data-proxy="ssh"]');
+  if (!card) return;
+  const sel = card.querySelector('[data-f="ssh.via.mode"]');
+  const mode = sel ? sel.value : 'direct';
+  card.querySelectorAll('[data-via]').forEach((el) => {
+    el.hidden = el.dataset.via !== mode;
+  });
+}
+
+function renderProxyForms(cfg, status, alive) {
+  $('proxies').innerHTML = ['ssh', 'warp'].map((n) => proxyCard(n, cfg[n])).join('');
+  syncWarpMode();
+  const viaSel = document.querySelector('[data-proxy="ssh"] [data-f="ssh.via.mode"]');
+  if (viaSel) viaSel.addEventListener('change', syncViaMode);
+  syncViaMode();
+  renderProxyStats(status, alive);
+}
+
+async function loadProxies() {
+  try {
+    const data = await api(BASE + '/api/proxy');
+    state.proxyConfig = data.config;
+    renderProxyForms(data.config, data.status, data.alive);
+  } catch (e) {
+    $('proxies').innerHTML = `<div class="muted">прокси недоступны: ${esc(e.message)}</div>`;
+  }
+}
+
+// ---------- портал (обратный SSH-туннель) ----------
+
+// loadPortal читает конфиг и состояние демона (ссылка, connected).
+async function loadPortal() {
+  const pf = (k) => document.querySelector(`[data-pf="${k}"]`);
+  try {
+    const d = await api(BASE + '/api/portal');
+    const c = d.config || {};
+    pf('enabled').checked = !!c.enabled;
+    pf('host').value = c.host || '';
+    pf('port').value = c.port || 22;
+    pf('user').value = c.user || '';
+    pf('key_file').value = c.key_file || '';
+    pf('rotate_minutes').value = c.rotate_minutes || 120;
+    // via: "" — напрямую, warp/sshtun — выходы телефона, иначе SOCKS5-адрес
+    const via = String(c.via || '').trim();
+    const low = via.toLowerCase();
+    const mode = (low === '' || low === 'direct') ? 'direct' : low === 'warp' ? 'warp' : low === 'sshtun' ? 'sshtun' : 'socks';
+    pf('via_mode').value = mode;
+    pf('via_addr').value = mode === 'socks' ? via : '';
+    pf('socks_user').value = c.socks_user || '';
+    pf('socks_pass').value = c.socks_pass || '';
+    pf('auth_listen').value = c.auth_listen || '';
+    pf('auth_user').value = c.auth_user || '';
+    pf('auth_pass').value = c.auth_pass || '';
+    pf('forwards').value = (c.forwards || []).map((f) => `${f.local} | ${f.remote_port || 0}`).join('\n');
+    pf('link_listen').value = c.link_listen || '';
+    pf('link_path').value = c.link_path || '';
+    pf('link_public_base').value = c.link_public_base || '';
+    renderPortalSocks();
+    renderPortalState(d.state || {});
+    renderPortalLink(d.link_url || '');
+  } catch (e) {
+    $('portalstate').innerHTML = `<span class="muted">портал недоступен: ${esc(e.message)}</span>`;
+  }
+}
+
+// renderPortalSocks прячет поле SOCKS5-адреса, когда выбран warp/sshtun/direct.
+function renderPortalSocks() {
+  const mode = document.querySelector('[data-pf="via_mode"]').value;
+  $('pf_sockswrap').hidden = mode !== 'socks';
+}
+
+// renderPortalLink — публичный адрес листенера текущей ссылки (если задан
+// link_public_base) и кнопка «скопировать».
+function renderPortalLink(url) {
+  const box = $('portallink');
+  if (!box) return;
+  if (!url) {
+    box.hidden = true;
+    box.textContent = '';
+    return;
+  }
+  box.hidden = false;
+  box.innerHTML = `<span class="k">ссылка по Funnel</span> <a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a> <button data-pact="pcopy" data-url="${esc(url)}">скопировать</button>`;
+}
+
+// renderPortalState — строка состояния: ссылка и связность сессии.
+function renderPortalState(st) {  const box = $('portalstate');
+  const dot = $('portaldot');
+  if (dot) dot.className = 'dot ' + (st.connected ? 'ok' : st.error ? 'bad' : '');
+  const parts = [];
+  parts.push(`<span class="k">состояние</span> <b>${st.connected ? 'сеанс установлен' : 'нет сеанса'}</b>`);
+  if (st.via) parts.push(`<span class="k">через</span> ${esc(st.via)}`);
+  if (st.url) parts.push(`<span class="k">ссылка</span> <a href="${esc(st.url)}" target="_blank" rel="noopener">${esc(st.url)}</a>`);
+  if (st.error) parts.push(`<span class="k">ошибка</span> ${esc(st.error)}`);
+  box.innerHTML = parts.join(' · ');
+}
+
+// collectPortal собирает конфиг из формы.
+function collectPortal() {
+  const pf = (k) => document.querySelector(`[data-pf="${k}"]`);
+  const val = (k) => { const el = pf(k); return el ? el.value.trim() : ''; };
+  const num = (k, d) => { const n = parseInt(val(k), 10); return isNaN(n) ? d : n; };
+  const mode = val('via_mode') || 'direct';
+  const via = mode === 'socks' ? val('via_addr') : mode === 'direct' ? '' : mode;
+  const forwards = val('forwards').split('\n').map((s) => s.trim()).filter(Boolean).map((line) => {
+    const [local, remote] = line.split('|').map((x) => (x || '').trim());
+    return { local, remote_port: parseInt(remote, 10) || 0 };
+  });
+  return {
+    enabled: pf('enabled').checked,
+    host: val('host'),
+    port: num('port', 22),
+    user: val('user'),
+    key_file: val('key_file'),
+    via,
+    socks_user: val('socks_user'),
+    socks_pass: val('socks_pass'),
+    auth_listen: val('auth_listen'),
+    auth_user: val('auth_user'),
+    auth_pass: val('auth_pass'),
+    link_listen: val('link_listen'),
+    link_path: val('link_path'),
+    link_public_base: val('link_public_base'),
+    forwards,
+    rotate_minutes: num('rotate_minutes', 120),
+  };
+}
+
+async function savePortal() {
+  try {
+    const config = collectPortal();
+    const d = await api(BASE + '/api/portal', { method: 'POST', body: JSON.stringify({ config }) });
+    const c = d.config || {};
+    document.querySelector('[data-pf="socks_pass"]').value = c.socks_pass || '';
+    document.querySelector('[data-pf="auth_pass"]').value = c.auth_pass || '';
+    renderPortalState(d.state || {});
+    toast('портал: сохранено — сессия переподключится, ссылка сменится');
+  } catch (e) {
+    toast('портал: ' + e.message, true);
+  }
+}
+
+function collectProxy(name) {
+  const card = document.querySelector(`[data-proxy="${name}"]`);
+  const get = (k) => card.querySelector(`[data-f="${k}"]`);
+  const val = (k) => { const el = get(k); return el ? el.value.trim() : ''; };
+  const num = (k, d) => { const n = parseInt(val(k), 10); return isNaN(n) ? d : n; };
+  const cfg = {
+    enabled: get('enabled').checked,
+    listen: val('listen'),
+    user: val('user'),
+    password: val('password'),
+    allow: val('allow').split(/[\s,]+/).filter(Boolean),
+    http: {
+      enabled: !!(get('http.enabled') || {}).checked,
+      listen: val('http.listen'),
+    },
+    ssh: {},
+    warp: {},
+  };
+  if (name === 'ssh') {
+    const viaMode = val('ssh.via.mode') || 'direct';
+    const via = viaMode === 'warp' ? 'warp'
+      : viaMode === 'socks' ? val('ssh.via.addr') : '';
+    cfg.ssh = {
+      host: val('ssh.host'), port: num('ssh.port', 22), user: val('ssh.user'),
+      password: val('ssh.password'), key: val('ssh.key'), key_file: val('ssh.key_file'),
+      host_key: val('ssh.host_key'), keepalive: num('ssh.keepalive', 30), via,
+    };
+  } else {
+    cfg.warp = {
+      mode: val('warp.mode') || 'masque',
+      config: val('warp.config'),
+      mtu: num('warp.mtu', 1280),
+      masque: {
+        account: val('warp.masque.account'),
+        sni: val('warp.masque.sni'),
+        protocol: val('warp.masque.protocol'),
+        endpoint: val('warp.masque.endpoint'),
+        mtu: num('warp.mtu', 1280),
+        keepalive: num('warp.masque.keepalive', 30),
+        insecure: !!(get('warp.masque.insecure') || {}).checked,
+      },
+    };
+  }
+  return cfg;
+}
+
+async function saveProxy() {
+  try {
+    const config = { ssh: collectProxy('ssh'), warp: collectProxy('warp') };
+    const data = await api(BASE + '/api/proxy', { method: 'POST', body: JSON.stringify({ config }) });
+    state.proxyConfig = data.config;
+    renderProxyForms(data.config, data.status, data.alive);
+    toast(data.alive
+      ? 'прокси: сохранено, процесс применил изменения'
+      : 'прокси: сохранено в файл — процесс запустится и прочитает его');
+  } catch (e) {
+    toast('прокси: ' + e.message, true);
+  }
+}
+
+async function warpRegister() {
+  const btn = document.querySelector('button[data-pact="register"]');
+  if (btn) { btn.disabled = true; btn.textContent = 'регистрирую…'; }
+  try {
+    const r = await api(BASE + '/api/proxy/warp/register', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'pixie' }),
+    });
+    const ta = document.querySelector('[data-f="warp.masque.account"]');
+    if (ta) ta.value = r.account;
+    toast('WARP: аккаунт создан (' + (r.ipv4 || r.id) + ') — нажмите «сохранить»');
+  } catch (e) {
+    toast('WARP: ' + e.message, true);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'создать аккаунт WARP'; }
+  }
+}
+
+async function proxyAction(name, action, force) {
+  let target;
+  if (action === 'test') {
+    target = prompt(`Куда подключиться ${name === 'direct' ? 'напрямую' : 'через ' + name}?`, 'example.com:443');
+    if (!target) return;
+  }
+  try {
+    const r = await api(BASE + '/api/proxy/action', {
+      method: 'POST',
+      body: JSON.stringify({ name, action, target, force: !!force }),
+    });
+    if (action === 'restart') {
+      toast('прокси: юнит перезапущен — туннели поднимаются заново');
+      renderProxyStats(r.status, r.alive);
+      await refresh();
+    } else if (r.ok) {
+      toast(`${name}: ${r.target} за ${r.ms} мс`);
+    } else {
+      toast(`${name}: ${r.error || 'ошибка'}`, true);
+    }
+  } catch (e) {
+    // 409 — ssh-юнит занят: есть клиенты или идёт трафик. Спрашиваем явно.
+    if (action === 'restart' && e.status === 409) {
+      const live = (e.data.clients || []).filter((c) => c.count > 0)
+        .map((c) => `${c.name}: ${c.count}`).join(', ');
+      if (!confirm(`${e.message}\n\n${live}\n\nВсё равно перезапустить?`)) return;
+      return proxyAction(name, action, true);
+    }
+    toast(name + ': ' + e.message, true);
+  }
+}
+
+// refresh читает статус. Кнопки «обновить» больше нет: страница опрашивает
+// статус сама раз в 5 с, поэтому автоопрос идёт молча (quiet), а ручной (R)
+// показывает ошибку тостом.
+async function refresh(quiet) {
+  try {
+    renderStatus(await api(BASE + '/api/status'));
+  } catch (e) {
+    if (!quiet) toast('статус: ' + e.message, true);
+  }
+}
+
+async function postAction(service, action, force) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (state.token) headers['X-Panel-Token'] = state.token;
+  const res = await fetch(BASE + '/api/action', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ service, action, force: !!force }),
+  });
+  if (res.status === 401) {
+    if (res.headers.get('X-Panel-Auth') === 'password') {
+      location.href = BASE + '/login';
+      throw new Error('нужна авторизация');
+    }
+    const t = prompt('Панель защищена токеном (-panel-token). Введи его:', state.token);
+    if (!t) throw new Error('нужен токен');
+    state.token = t.trim();
+    localStorage.setItem('panelToken', state.token);
+    return postAction(service, action, force);
+  }
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, data };
+}
+
+async function act(svc, action, force) {
+  if (action === 'stop' && !confirm('Остановить ' + svc + '? launchd его больше не поднимет, пока не нажать «запустить».')) return;
+  if (action === 'restart' && !force &&
+      !confirm('Перезапустить ' + svc + '? Порты, которые держит этот процесс, пропадут на несколько секунд.')) return;
+  state.busy.add(svc);
+  renderServices(state.status ? state.status.services : []);
+  try {
+    const r = await postAction(svc, action, force);
+    if (r.status === 409) {
+      const live = (r.data.clients || []).filter((c) => c.count > 0)
+        .map((c) => `${c.name}: ${c.count}`).join(', ');
+      if (!confirm(`${r.data.error}\n\n${live}\n\nКлиентам после этого понадобится перезагрузка. Всё равно перезапустить?`)) return;
+      return act(svc, action, true);
+    }
+    if (r.status >= 400) throw new Error(r.data.error || ('HTTP ' + r.status));
+    const d = r.data;
+    if (d.queued) {
+      toast('pixie перезапускается…');
+      await waitBack();
+    } else if (d.ok) {
+      // Процесс мог выйти сразу после старта — штатно, с кодом 0 (юнит без
+      // работы). Это не «запустилось»: pid нет, exit 0. Говорим об этом
+      // прямо, а не «not running → not running».
+      if (action === 'start' && !d.pid && Number(d.last_exit || 0) === 0) {
+        toast('процесс вышел сразу (exit 0) — смотри лог', true);
+      } else {
+        toast(`${action}: ${d.before} → ${d.after}` + (d.pid ? ` (pid ${d.pid})` : ''));
+      }
+    } else {
+      toast(`${action} не удался: ${d.error || d.output || 'неизвестно'}`, true);
+    }
+  } catch (e) {
+    toast(action + ': ' + e.message, true);
+  } finally {
+    state.busy.delete(svc);
+    await refresh();
+    loadLog();
+  }
+}
+
+async function waitBack() {
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 700));
+    try {
+      await api(BASE + '/api/status');
+      toast('снова на связи');
+      return;
+    } catch (_) { /* ещё поднимается */ }
+  }
+  toast('процесс не отвечает уже 14 с — проверь SSH', true);
+}
+
+async function loadLog() {
+  // до первого status вкладки логов ещё не построены — svc неизвестен, не дёргаем API
+  if (!state.logSvc) return;
+  try {
+    const res = await fetch(BASE + `/api/log?svc=${encodeURIComponent(state.logSvc)}&lines=200`, { cache: 'no-store' });
+    if (res.status === 401 && res.headers.get('X-Panel-Auth') === 'password') {
+      location.href = BASE + '/login';
+      return;
+    }
+    const err = res.ok ? '' : '== HTTP ' + res.status + '\n';
+    const log = $('log');
+    log.textContent = err + (await res.text());
+    // Показываем свежие строки: <pre> по умолчанию открывается на первой,
+    // то есть самой старой.
+    if (state.follow) log.scrollTop = log.scrollHeight;
+  } catch (e) {
+    $('log').textContent = '== ' + e.message;
+  }
+}
+
+// --- встроенный шелл ------------------------------------------------------
+// Сессия живёт на сервере: zsh под pty, который создаёт `script`. Браузер
+// забирает вывод длинным опросом (?since=) и отправляет ввод построчно.
+// Настоящий терминал здесь не нужен, но и «выкинуть все escape-коды» нельзя:
+// zsh перерисовывает приглашение через \r и стирает хвост строки через ESC[K.
+// Поэтому вывод идёт через мини-экран (строки + курсор), который понимает
+// \r, \b, \t, ESC[K и ESC[J, а остальные последовательности пропускает.
+const shellDecoder = new TextDecoder('utf-8');
+
+function shellDecode(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  // stream:true — многобайтный символ мог разрезаться между ответами.
+  return shellDecoder.decode(bytes, { stream: true });
+}
+
+function shellReset() {
+  state.shell.screen = { lines: [''], row: 0, col: 0 };
+  $('shellout').textContent = '';
+}
+
+// shellFeed прогоняет кусок вывода через состояние экрана: вывод приходит
+// порциями, но курсор и строки должны помниться между порциями.
+function shellFeed(text) {
+  const sc = state.shell.screen;
+  const put = (ch) => {
+    const line = sc.lines[sc.row] || '';
+    if (sc.col < line.length) sc.lines[sc.row] = line.slice(0, sc.col) + ch + line.slice(sc.col + 1);
+    else sc.lines[sc.row] = line.padEnd(sc.col, ' ') + ch;
+    sc.col++;
+  };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '\x1b') {
+      const nx = text[i + 1];
+      if (nx === ']') {
+        // OSC (заголовок окна): до BEL или ESC \
+        let j = i + 2;
+        while (j < text.length && text[j] !== '\x07' &&
+               !(text[j] === '\x1b' && text[j + 1] === '\\')) j++;
+        i = text[j] === '\x07' ? j : j + 1;
+        continue;
+      }
+      if (nx === '[') {
+        let j = i + 2;
+        while (j < text.length && (text[j] < '@' || text[j] > '~')) j++;
+        const params = text.slice(i + 2, j).replace(/[? ]/g, '') || '0';
+        const final = text[j];
+        if (final === 'K') {
+          // 0 — стереть до конца строки (так zsh убирает хвост приглашения)
+          if (params === '0') sc.lines[sc.row] = (sc.lines[sc.row] || '').slice(0, sc.col);
+        } else if (final === 'J') {
+          sc.lines[sc.row] = (sc.lines[sc.row] || '').slice(0, sc.col);
+          sc.lines.length = sc.row + 1;
+        }
+        i = j;
+        continue;
+      }
+      i++;                      // прочие ESC-последовательности: пропустить
+      continue;
+    }
+    if (ch === '\n') {
+      sc.row++;
+      sc.col = 0;
+      if (sc.lines.length <= sc.row) sc.lines[sc.row] = '';
+    } else if (ch === '\r') {
+      sc.col = 0;
+    } else if (ch === '\b') {
+      if (sc.col > 0) sc.col--;
+    } else if (ch === '\t') {
+      const n = 8 - (sc.col % 8);
+      for (let k = 0; k < n; k++) put(' ');
+    } else if (ch !== '\x07' && ch !== '\x00') {
+      put(ch);
+    }
+  }
+}
+
+function shellPaint() {
+  const sc = state.shell.screen;
+  // История: длинный `cat` не должен бесконечно раздувать страницу.
+  if (sc.lines.length > 2000) {
+    const drop = sc.lines.length - 1200;
+    sc.lines.splice(0, drop);
+    sc.row = Math.max(0, sc.row - drop);
+  }
+  const pre = $('shellout');
+  pre.textContent = sc.lines.join('\n');
+  pre.scrollTop = pre.scrollHeight;
+}
+
+function shellOpen() {
+  $('shell').classList.add('open');
+  // Пока с .shell не снят visibility:hidden, focus() молча игнорируется —
+  // а окно открывается и с клавиатуры, где первые же буквы должны попасть
+  // в терминал. Чтение offsetHeight прогоняет пересчёт стилей, и фокус
+  // ставится уже в видимое поле (rAF не годится: он идёт до recalc).
+  void $('shell').offsetHeight;
+  $('shellin').focus();
+  if (!state.shell.id) shellStart();
+  else if (!state.shell.busy) shellPoll();
+}
+
+function shellHide() {
+  $('shell').classList.remove('open');
+  // Курсор отдаём странице: иначе клавиша «~» останется «внутри» скрытого
+  // поля ввода и второй раз окно уже не откроет.
+  $('shellin').blur();
+  // Незавершённый опрос обрываем: сервер отдаст те же байты при следующем
+  // открытии — смещение since помнит клиент, а не соединение.
+  if (state.shell.ctrl) {
+    state.shell.ctrl.abort();
+    state.shell.ctrl = null;
+  }
+  // Неподтверждённая опасная команда закрывается вместе с окном: «свернуть»
+  // не значит «выполнить потом».
+  state.shell.pending = null;
+  $('shellotp').hidden = true;
+  $('shellotpcode').value = '';
+}
+
+async function shellStart() {
+  $('shdot').className = 'dot warn';
+  $('shstate').textContent = 'запуск…';
+  try {
+    const d = await api(BASE + '/api/shell/open', { method: 'POST' });
+    state.shell.id = d.id;
+    state.shell.since = 0;
+    state.shell.pending = null;
+    $('shellotp').hidden = true;
+    shellReset();
+    $('shdot').className = 'dot ok';
+    $('shstate').textContent = 'root@' + (state.status?.hostname || 'iphone') + ' · 120×30';
+    shellPoll();
+  } catch (e) {
+    $('shdot').className = 'dot bad';
+    $('shstate').textContent = 'не открылся';
+    toast('терминал: ' + e.message, true);
+  }
+}
+
+async function shellPoll() {
+  if (!state.shell.id || state.shell.busy) return;
+  state.shell.busy = true;
+  const ctrl = new AbortController();
+  state.shell.ctrl = ctrl;
+  try {
+    const u = BASE + `/api/shell/read?id=${encodeURIComponent(state.shell.id)}&since=${state.shell.since}`;
+    const res = await fetch(u, { cache: 'no-store', signal: ctrl.signal });
+    if (res.status === 401) { location.href = BASE + '/login'; return; }
+    if (res.status === 404) {
+      // Сессию закрыл сервер (простой) или панель перезапустилась — начинаем
+      // заново, а не показываем «нет связи» навсегда.
+      state.shell.id = '';
+      shellStart();
+      return;
+    }
+    if (!res.ok) throw new Error((await res.text()).trim() || ('HTTP ' + res.status));
+    const d = await res.json();
+    if (d.reset) shellReset();
+    if (d.data) {
+      state.shell.since = d.next;
+      shellFeed(shellDecode(d.data));
+      shellPaint();
+    }
+    if (!d.alive) {
+      $('shdot').className = 'dot bad';
+      $('shstate').textContent = 'сессия завершена (rc ' + d.code + ')';
+      state.shell.id = '';
+      return;
+    }
+  } catch (e) {
+    if (e.name !== 'AbortError') {
+      $('shdot').className = 'dot warn';
+      $('shstate').textContent = 'нет связи';
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+    if (e.name === 'AbortError') return;
+  } finally {
+    state.shell.busy = false;
+    state.shell.ctrl = null;
+  }
+  // Следующий запрос — только пока окно открыто.
+  if (state.shell.id && $('shell').classList.contains('open')) shellPoll();
+}
+
+// shellSend отправляет строку в pty. Если сервер просит подтверждение
+// (катастрофичная команда), строка откладывается в pending, а снизу
+// открывается поле для кода из Google Authenticator.
+async function shellSend(data, otp) {
+  if (!state.shell.id) return;
+  const headers = { 'Content-Type': 'application/json' };
+  if (state.token) headers['X-Panel-Token'] = state.token;
+  let res;
+  try {
+    res = await fetch(BASE + '/api/shell/input', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ id: state.shell.id, data, otp: otp || '' }),
+    });
+  } catch (e) {
+    toast('терминал: ' + e.message, true);
+    return;
+  }
+  if (res.status === 401 && res.headers.get('X-Panel-Auth') === 'password') {
+    location.href = BASE + '/login';
+    return;
+  }
+  const d = await res.json().catch(() => ({}));
+  if (res.status === 403 && d.otp_required) {
+    state.shell.pending = data;
+    $('shellotpreason').textContent = 'опасно: ' + (d.reason || 'команда') +
+      (d.error ? ' · ' + d.error : '') + ' — введи код из Google Authenticator';
+    $('shellotp').hidden = false;
+    $('shellotpcode').value = '';
+    $('shellotpcode').focus();
+    return;
+  }
+  if (!res.ok) {
+    toast('терминал: ' + (d.error || ('HTTP ' + res.status)), true);
+    return;
+  }
+  state.shell.pending = null;
+  if (!$('shellotp').hidden) {
+    // Команда подтверждена: поле для кода убираем, курсор — назад в терминал.
+    $('shellotp').hidden = true;
+    $('shellotpcode').value = '';
+    $('shellin').focus();
+  }
+}
+
+$('shellbtn').addEventListener('click', shellOpen);
+$('shellform').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const inp = $('shellin');
+  const cmd = inp.value;
+  inp.value = '';
+  shellSend(cmd + '\n');
+});
+// Подтверждение опасной команды: код проверяет сервер, здесь только отправка.
+$('shellotp').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const code = $('shellotpcode').value.trim();
+  const data = state.shell.pending;
+  if (!data || code.length !== 6) return;
+  shellSend(data, code);
+});
+$('shell').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-shact]');
+  if (!b) return;
+  const a = b.dataset.shact;
+  if (a === 'ctrlc') shellSend('\u0003');
+  else if (a === 'clear') shellReset();
+  else if (a === 'hide') shellHide();
+  else if (a === 'otpcancel') {
+    // Команда не отправлена — забываем её совсем, чтобы она не сработала
+    // позже «сама».
+    state.shell.pending = null;
+    $('shellotp').hidden = true;
+    $('shellotpcode').value = '';
+    $('shellin').focus();
+  }
+});
+$('shellout').addEventListener('click', () => $('shellin').focus());
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-svc]');
+  if (b) act(b.dataset.svc, b.dataset.act);
+  const cfg = e.target.closest('button[data-cfg]');
+  if (cfg) {
+    // «настройки» в строке службы → вкладка модуля (proxy/portal/pxe).
+    switchTab(SETTINGS_CARDS[cfg.dataset.cfg] || cfg.dataset.cfg);
+  }
+});
+// Навигация: клик по табу переключает страницу без перезагрузки.
+document.getElementById('nav').addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-page]');
+  if (a && !a.hidden) {
+    if (a.dataset.page === 'system') renderSecurity(state.auth || {}, true);
+    switchTab(a.dataset.page);
+  }
+});
+// Правка полей безопасности: блокируем автозаполнение до сохранения/перезагрузки.
+document.getElementById('page-system').addEventListener('input', () => { state.secDirty = true; });
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-sact]');
+  if (!b) return;
+  if (b.dataset.sact === 'save') saveSecurity();
+  else if (b.dataset.sact === 'logout') logoutPanel();
+});
+$('proxies').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-pact]');
+  if (!b) return;
+  if (b.dataset.pact === 'save') saveProxy();
+  else if (b.dataset.pact === 'register') warpRegister();
+  else proxyAction(b.dataset.pname, b.dataset.pact);
+});
+$('proxies').addEventListener('change', (e) => {
+  if (e.target.matches('[data-f="warp.mode"]')) syncWarpMode();
+});
+$('portalcard').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-pact]');
+  if (b && b.dataset.pact === 'psave') savePortal();
+  if (b && b.dataset.pact === 'pcopy') copyText(b.dataset.url);
+});
+$('portalcard').addEventListener('change', (e) => {
+  if (e.target.matches('[data-pf="via_mode"]')) renderPortalSocks();
+});
+$('pdirect').addEventListener('click', () => proxyAction('direct', 'test'));
+$('settings').addEventListener('click', openSettings);
+$('logtabs').addEventListener('click', (e) => {
+  const t = e.target.closest('.tab[data-svc]');
+  if (!t) return;
+  document.querySelectorAll('.tab[data-svc]').forEach((x) => x.classList.remove('on'));
+  t.classList.add('on');
+  state.logSvc = t.dataset.svc;
+  loadLog();
+});
+$('follow').addEventListener('click', () => {
+  state.follow = !state.follow;
+  $('follow').textContent = 'следить: ' + (state.follow ? 'вкл' : 'выкл');
+});
+document.addEventListener('keydown', (e) => {
+  // Кнопки «обновить» нет — статус идёт сам раз в 5 с. R остаётся как
+  // быстрый ручной опрос и не срабатывает, пока курсор в поле ввода.
+  if (e.key !== 'r' && e.key !== 'R' && e.key !== 'к' && e.key !== 'К') return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.closest('input, textarea, select, [contenteditable]')) return;
+  refresh();
+});
+
+// Та же кнопка, что «~» в шапке, но с клавиатуры: клавиша слева от «1».
+// Ловим по e.code, а не по e.key: в русской раскладке это «ё», в английской
+// «`», а code у неё один и тот же. Клик по кнопке никуда не делся — на телефоне
+// клавиатуры нет; горячая клавиша нужна, когда панель открыта на компьютере.
+document.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const isTilde = e.code === 'Backquote' || e.key === '`' || e.key === '~' ||
+    e.key === 'ё' || e.key === 'Ё';
+  if (!isTilde) return;
+  // Печатать в поле ввода — это не команда «открой терминал».
+  if (e.target.closest('input, textarea, select, [contenteditable]')) return;
+  if ($('shellbtn').hidden) return;
+  if ($('shell').classList.contains('open')) shellHide();
+  else shellOpen();
+  e.preventDefault();
+});
+
+refresh().then(loadLog).then(loadProxies).then(loadPortal);
+setInterval(() => { if (!document.hidden) refresh(true); }, 5000);
+setInterval(() => { if (!document.hidden && state.follow) loadLog(); }, 3000);
+</script>
+</body>
+</html>

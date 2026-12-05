@@ -1,0 +1,6 @@
+id=com.pixie
+name=pixie proxy combo
+version=1.0.0
+versionCode=1
+author=pixie
+description=SOCKS5 ssh/warp + HTTP(S) proxy + tg-ws (Telegram over WebSocket) + веб-панель :8081. Панель на 8081, туннели 1081-1084, Telegram 1080/1443.

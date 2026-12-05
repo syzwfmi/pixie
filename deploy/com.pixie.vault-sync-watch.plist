@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.pixie.vault-sync-watch</string>
+    <!-- Демон-драйвер синка vault: lstat триггера run/sync.now → rclone
+         bisync пар pc: и droid: → chown mobile.
+
+         Триггер трогают трое: сам vault-сервер после сохранения, watch.ps1 на
+         PC, модуль com.pixie.sync на Android. Плюс страховочный прогон раз в
+         5 минут прямо в коде, поэтому отдельного StartInterval нет.
+
+         plist лежит в preboot-каталоге procursus (launchd system-домена):
+         бинарь обязан быть в /var/jb — из /var/mobile launchd не исполняет.
+
+         TZ: без него Go-лог писал UTC, а даты в ls/ps — MSK, и «последний
+         синк 16:03» читался как трёхчасовое зависание. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/var/jb/usr/bin/vault-sync-watch</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>TZ</key>
+        <string>Europe/Moscow</string>
+    </dict>
+    <key>UserName</key>
+    <string>root</string>
+    <key>GroupName</key>
+    <string>wheel</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ProcessType</key>
+    <string>Interactive</string>
+    <key>JetsamProperties</key>
+    <dict>
+        <key>JetsamPriority</key>
+        <integer>20</integer>
+        <key>JetsamMemoryLimit</key>
+        <integer>384</integer>
+    </dict>
+    <key>StandardErrorPath</key>
+    <string>/var/mobile/pixie/logs/sync-watch.err</string>
+    <key>StandardOutPath</key>
+    <string>/var/mobile/pixie/logs/sync-watch.out</string>
+</dict>
+</plist>

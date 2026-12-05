@@ -1,0 +1,17 @@
+# Единые переводы строк: исходники уезжают на iOS/Linux, CRLF там ломает sh и gofmt.
+* text=auto eol=lf
+*.sh   text eol=lf
+*.go   text eol=lf
+*.html text eol=lf
+*.css  text eol=lf
+*.js   text eol=lf
+*.plist text eol=lf
+*.md   text eol=lf
+*.ps1  text eol=crlf
+*.bat  text eol=crlf
+
+# Бинарные файлы не трогаем
+*.woff2 binary
+*.png   binary
+*.jpg   binary
+*.pdf   binary

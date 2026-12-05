@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.pixie.vault</string>
+    <!-- Веб-vault: папка заметок на телефоне, просмотр и правка из браузера.
+         Слушает 0.0.0.0:8090 (снаружи — только через Tailscale Funnel по
+         подпути /vault), конфиг — etc/vault.json: папка, bcrypt-хеш пароля,
+         секрет cookie.
+
+         В отличие от pxe/sshtun/warpp, этот plist кладётся в LaunchDaemons:
+         RunAtLoad=true поднимает vault сразу после загрузки телефона, иначе
+         опубликованный в Funnel адрес отвечал бы 502 до ручного запуска.
+         Панель может перезапускать юнит кнопкой, как остальные. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/var/jb/usr/bin/pixie-vault</string>
+        <string>-config</string>
+        <string>/var/mobile/pixie/etc/vault.json</string>
+    </array>
+    <key>UserName</key>
+    <string>root</string>
+    <key>GroupName</key>
+    <string>wheel</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ProcessType</key>
+    <string>Interactive</string>
+    <key>JetsamProperties</key>
+    <dict>
+        <key>JetsamPriority</key>
+        <integer>20</integer>
+        <key>JetsamMemoryLimit</key>
+        <integer>384</integer>
+    </dict>
+    <key>StandardErrorPath</key>
+    <string>/var/mobile/pixie/logs/pixie-vault.err</string>
+    <key>StandardOutPath</key>
+    <string>/var/mobile/pixie/logs/pixie-vault.out</string>
+</dict>
+</plist>

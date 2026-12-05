@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.pixie.pxe</string>
+    <!-- Загрузка по сети: proxyDHCP/TFTP/boot, HTTP :80 с boot.ipxe и ядром,
+         NBD-экспорты rootfs и NFS-зеркало /persist.
+
+         Лежит в /var/mobile/pixie/plists, а не в LaunchDaemons: launchd при
+         загрузке поднимает всё, что там лежит (KeepAlive важнее RunAtLoad), и
+         тогда PXE стартовал бы вместе с панелью. Кнопка «запустить» делает
+         `launchctl bootstrap system /var/mobile/pixie/plists/com.pixie.pxe.plist`,
+         KeepAlive держит процесс живым до остановки из панели. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/var/jb/usr/bin/pixie-pxe</string>
+        <!-- Полный DHCP для PXE-клиентов: роутер в этой сети (192.168.1.254)
+             отдаёт OFFER без option 67 (Bootfile), а прошивка на ПК
+             proxyDHCP не понимает и пишет «DHCP timeout». Поэтому адрес
+             выдаём сами, из верхнего угла подсети — вне пула роутера.
+             Обычные устройства сюда не попадают: отвечаем только клиентам
+             с vendor class PXEClient / user class iPXE. -->
+        <string>-dhcp-pool</string>
+        <string>192.168.1.240-192.168.1.250</string>
+        <string>-dhcp-gw</string>
+        <string>192.168.1.254</string>
+    </array>
+    <key>UserName</key>
+    <string>root</string>
+    <key>GroupName</key>
+    <string>wheel</string>
+    <key>RunAtLoad</key>
+    <false/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ProcessType</key>
+    <string>Interactive</string>
+    <key>JetsamProperties</key>
+    <dict>
+        <key>JetsamPriority</key>
+        <integer>20</integer>
+        <key>JetsamMemoryLimit</key>
+        <integer>384</integer>
+    </dict>
+    <key>StandardErrorPath</key>
+    <string>/var/mobile/pixie/logs/pixie-pxe.err</string>
+    <key>StandardOutPath</key>
+    <string>/var/mobile/pixie/logs/pixie-pxe.out</string>
+</dict>
+</plist>

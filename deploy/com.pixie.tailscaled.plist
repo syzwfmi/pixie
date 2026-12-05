@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.pixie.tailscaled</string>
+    <!-- userspace-networking: без utun, без системного VPN. Пакеты идут через
+         netstack внутри процесса, наружу — обычные TCP/UDP сокеты iOS.
+         state в /var/mobile/pixie/tailscale, сокет — рядом, чтобы CLI и панель
+         (tailscale --socket=…) не зависели от пути по умолчанию.
+         tswrap поднимает jetsam-лимит: launchd даёт демонам 6 МБ. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/var/jb/usr/bin/tswrap</string>
+        <string>-memlimit</string>
+        <string>512</string>
+        <string>/var/jb/usr/bin/tailscaled</string>
+        <string>--tun=userspace-networking</string>
+        <string>--statedir=/var/mobile/pixie/tailscale</string>
+        <string>--socket=/var/mobile/pixie/tailscale/tailscaled.sock</string>
+        <string>--port=41641</string>
+        <string>--no-logs-no-support</string>
+    </array>
+    <key>UserName</key>
+    <string>root</string>
+    <key>GroupName</key>
+    <string>wheel</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ProcessType</key>
+    <string>Interactive</string>
+    <key>StandardErrorPath</key>
+    <string>/var/mobile/pixie/logs/tailscaled.err</string>
+    <key>StandardOutPath</key>
+    <string>/var/mobile/pixie/logs/tailscaled.out</string>
+</dict>
+</plist>

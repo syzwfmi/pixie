@@ -1,0 +1,16 @@
+# rclone.conf — только триггер на iPhone (serve sftp модуля смотрит в свой vault).
+#
+# known_hosts_file = none: канал несёт ровно одно действие — touch mtime файла
+# /var/mobile/pixie/run/sync.now, и ничего больше. Pinning здесь ничего не
+# защищает, зато протухшая запись ломает синк целиком.
+#
+# host/port/user дублируют sync.conf осознанно: rclone читает свой файл и внутрь
+# shell-переменных не заглядывает.
+[phone]
+type = sftp
+host = 192.168.1.10
+port = 22
+user = mobile
+key_file = /data/adb/pixie-sync/sync_key
+shell_type = unix
+known_hosts_file = none

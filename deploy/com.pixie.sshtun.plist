@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.pixie.sshtun</string>
+    <!-- SSH-туннель: SOCKS5 :1081 и опциональный HTTP(S) :1083. Свой процесс
+         и свой файл — etc/sshtun.json, в котором нет ничего про WARP. WARP
+         живёт в отдельном юните com.pixie.warpp, поэтому его перезапуск не
+         рвёт SSH-сессию пользователя.
+
+         Конфиг правит панель, процесс перечитывает файл по mtime и
+         перезапускает только изменившийся листенер. Снимок состояния —
+         run/sshtun.json.
+
+         Лежит в /var/mobile/pixie/plists, а не в /var/jb/Library/LaunchDaemons:
+         launchd при загрузке грузит все plist'ы из LaunchDaemons и с KeepAlive
+         стартует их, поэтому там остаётся только панель. Панель бутстрапит этот
+         файл по кнопке («launchctl bootstrap system <путь>»), KeepAlive потом
+         держит процесс живым до остановки из панели. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/var/jb/usr/bin/pixie-sshtun</string>
+    </array>
+    <key>UserName</key>
+    <string>root</string>
+    <key>GroupName</key>
+    <string>wheel</string>
+    <key>RunAtLoad</key>
+    <false/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ProcessType</key>
+    <string>Interactive</string>
+    <key>JetsamProperties</key>
+    <dict>
+        <key>JetsamPriority</key>
+        <integer>20</integer>
+        <key>JetsamMemoryLimit</key>
+        <integer>384</integer>
+    </dict>
+    <key>StandardErrorPath</key>
+    <string>/var/mobile/pixie/logs/pixie-sshtun.err</string>
+    <key>StandardOutPath</key>
+    <string>/var/mobile/pixie/logs/pixie-sshtun.out</string>
+</dict>
+</plist>

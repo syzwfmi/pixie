@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.pixie.warpp</string>
+    <!-- WARP отдельным процессом: SOCKS5 :1082 и HTTP(S) :1084. Свой файл —
+         etc/warpp.json, в котором нет ничего про SSH. Раньше WARP жил внутри
+         общего pixie-proxy, и его перезапуск рвал SSH-туннель (:1081), через
+         который идёт сессия пользователя. Теперь перезапуск WARP не задевает
+         SSH, и наоборот.
+
+         Снимок состояния — run/warpp.json.
+
+         Лежит в /var/mobile/pixie/plists (не в LaunchDaemons): панель
+         бутстрапит его по кнопке, KeepAlive держит процесс живым. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/var/jb/usr/bin/pixie-warpp</string>
+    </array>
+    <key>UserName</key>
+    <string>root</string>
+    <key>GroupName</key>
+    <string>wheel</string>
+    <key>RunAtLoad</key>
+    <false/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ProcessType</key>
+    <string>Interactive</string>
+    <key>JetsamProperties</key>
+    <dict>
+        <key>JetsamPriority</key>
+        <integer>20</integer>
+        <key>JetsamMemoryLimit</key>
+        <integer>384</integer>
+    </dict>
+    <key>StandardErrorPath</key>
+    <string>/var/mobile/pixie/logs/pixie-warpp.err</string>
+    <key>StandardOutPath</key>
+    <string>/var/mobile/pixie/logs/pixie-warpp.out</string>
+</dict>
+</plist>

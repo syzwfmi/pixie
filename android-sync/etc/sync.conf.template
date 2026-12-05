@@ -1,0 +1,14 @@
+# sync.conf — настройки Android-плеча (source-ится watch.sh).
+#
+# VAULT — папка Obsidian на Android. Именно эта строка уходит в rclone serve sftp.
+VAULT="/storage/emulated/0/Documents/Obsidian Vault"
+
+# Порт SFTP-сервера. 8022 занят Termux-sshd (и он нам больше не нужен), поэтому
+# отдельный: если Termux когда-нибудь поднимут, два сервера не подерутся.
+SERVE_PORT=8023
+
+# Имя входа. С ключом из authorized_keys rclone требует, чтобы совпадало.
+SERVE_USER=vault
+
+# Что трогать на iPhone, чтобы демон vault-sync-watch запустил bisync.
+TRIGGER_PATH=/var/mobile/pixie/run/sync.now

@@ -1,0 +1,93 @@
+#!ipxe
+# Пример сценария iPXE. Адрес 192.168.1.10 — плейсхолдер: замените его на
+# адрес телефона и положите файл в /var/mobile/pixie/http/boot.ipxe.
+# Имя boot.ipxe — это имя файла в http-root на телефоне, к корню репозитория
+# оно не привязано.
+echo
+echo  Xubuntu live from iPhone 192.168.1.10
+echo  rootfs: NBD read-only  |  persist: NFS export /persist
+echo
+dhcp || goto retry_dhcp
+set base http://192.168.1.10
+
+menu Xubuntu over PXE
+item --gap  server: 192.168.1.10
+item --gap
+item nfs-persist   Desktop + NFS persist   (new scheme)
+item nbd-legacy    Desktop, NBD only       (rollback)
+item headless      Headless, NFS persist
+item --gap
+item shell         iPXE shell
+choose --default nfs-persist --timeout 10000 target || goto nfs-persist
+goto ${target}
+
+# ---------------------------------------------------------------- NFS persist
+# rootfs stays on the read-only NBD layer; /persist is an NFS mount handled by
+# the persist hook in the initramfs (initrd-nfs.img).
+:nfs-persist
+echo  booting desktop with NFS persist...
+set tries:int32 0
+:nfs_kernel
+kernel ${base}/vmlinuz-xubuntu ip=dhcp console=tty0 console=ttyS0,115200 \
+       persist.server=192.168.1.10 persist.export=/persist && goto nfs_initrd
+inc tries
+iseq ${tries} 3 && goto fail
+echo  kernel fetch failed, retry ${tries}...
+sleep 3
+goto nfs_kernel
+:nfs_initrd
+set tries:int32 0
+:nfs_initrd_try
+initrd ${base}/initrd-nfs.img && goto boot
+inc tries
+iseq ${tries} 3 && goto fail
+echo  initrd fetch failed, retry ${tries}...
+sleep 3
+goto nfs_initrd_try
+
+# ---------------------------------------------------------------- NBD legacy
+:nbd-legacy
+echo  booting desktop (NBD legacy)...
+set tries:int32 0
+:nbd_kernel
+kernel ${base}/vmlinuz-xubuntu ip=dhcp console=tty0 console=ttyS0,115200 && goto nbd_initrd
+inc tries
+iseq ${tries} 3 && goto fail
+echo  kernel fetch failed, retry ${tries}...
+sleep 3
+goto nbd_kernel
+:nbd_initrd
+set tries:int32 0
+:nbd_initrd_try
+initrd ${base}/initrd-nbd.img && goto boot
+inc tries
+iseq ${tries} 3 && goto fail
+echo  initrd fetch failed, retry ${tries}...
+sleep 3
+goto nbd_initrd_try
+
+# ------------------------------------------------------------------- headless
+:headless
+echo  booting headless with NFS persist...
+kernel ${base}/vmlinuz-xubuntu ip=dhcp console=tty0 console=ttyS0,115200 \
+       systemd.unit=multi-user.target \
+       persist.server=192.168.1.10 persist.export=/persist || goto fail
+initrd ${base}/initrd-nfs.img || goto fail
+goto boot
+
+:boot
+boot
+
+:shell
+shell
+goto menu
+
+:retry_dhcp
+echo  DHCP failed, retrying...
+sleep 3
+dhcp || goto retry_dhcp
+
+:fail
+echo BOOT FAILED
+sleep 10
+reboot

@@ -1,0 +1,17 @@
+# pixie: окружение для ssh/терминала на iPhone (rootless JB)
+export PATH=/var/jb/usr/bin:/var/jb/bin:/var/jb/usr/sbin:/var/jb/sbin:$PATH
+
+HISTFILE=~/.zsh_history
+HISTSIZE=5000
+SAVEHIST=5000
+setopt hist_ignore_dups hist_ignore_space share_history autocd interactive_comments
+
+# pixie: панель и юниты
+alias panel='curl -s -o /dev/null -w "panel %{http_code}\n" http://127.0.0.1:8081/panel/'
+alias svc='launchctl list | grep -i pixie'
+alias ts='tailscale --socket=/var/mobile/pixie/tailscale/tailscaled.sock'
+alias plog='tail -n 40 /var/mobile/pixie/logs/pixie-panel.log'
+alias funnel='sudo sh /var/mobile/pixie/tailscale.sh funnel'
+
+PROMPT='%F{cyan}%m%f:%F{yellow}%~%f %# '
+RPROMPT='%(?..%F{red}[%?]%f)'

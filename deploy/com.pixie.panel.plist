@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.pixie.panel</string>
+    <!-- Единственный юнит, который стартует сам при загрузке телефона.
+         Панель — точка входа: из неё поднимаются pxe, proxy и tg-ws, и она же
+         показывает, что из этого сейчас работает. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/var/jb/usr/bin/pixie-panel</string>
+        <string>-panel-listen</string>
+        <string>0.0.0.0:8081</string>
+    </array>
+    <key>UserName</key>
+    <string>root</string>
+    <key>GroupName</key>
+    <string>wheel</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ProcessType</key>
+    <string>Interactive</string>
+    <key>JetsamProperties</key>
+    <dict>
+        <key>JetsamPriority</key>
+        <integer>20</integer>
+        <key>JetsamMemoryLimit</key>
+        <integer>96</integer>
+    </dict>
+    <key>StandardErrorPath</key>
+    <string>/var/mobile/pixie/logs/pixie-panel.err</string>
+    <key>StandardOutPath</key>
+    <string>/var/mobile/pixie/logs/pixie-panel.out</string>
+</dict>
+</plist>

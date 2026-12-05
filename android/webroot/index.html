@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pixie</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #14161a; color: #e7e9ee;
+    font: 14px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  /* Панель занимает весь WebUI: это полноценный интерфейс, а не открытка. */
+  #panel { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; display: none; }
+  #fallback { box-sizing: border-box; max-width: 460px; margin: 0 auto; padding: 22px 18px; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  .sub { color: #9aa3b2; font-size: 12px; margin: 0 0 16px; }
+  .card { background: #1c1f26; border: 1px solid #2a2f3a; border-radius: 14px; padding: 16px; }
+  a.btn, button.btn {
+    display: block; width: 100%; text-align: center; text-decoration: none; cursor: pointer;
+    background: #3d7dff; color: #fff; font: inherit; font-weight: 600;
+    padding: 12px; border: 0; border-radius: 10px; margin: 10px 0 6px;
+  }
+  a.btn:active, button.btn:active { background: #316ce0; }
+  a.alt { color: #7fb0ff; }
+  code { background: #12141a; padding: 1px 5px; border-radius: 5px; font-size: 12px; }
+  .hint { color: #7f8798; font-size: 12px; margin: 12px 0 0; }
+  .row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-top: 1px solid #262b34; }
+  .row:first-of-type { border-top: 0; }
+  .k { color: #9aa3b2; }
+</style>
+</head>
+<body>
+<iframe id="panel" title="pixie panel" allow="clipboard-read; clipboard-write"></iframe>
+
+<div id="fallback">
+  <h1>pixie</h1>
+  <p class="sub">SOCKS5 ssh/warp · HTTP(S) · tg-ws · панель</p>
+
+  <div class="card">
+    <div id="why">Проверяю панель на <code>127.0.0.1:8081</code>…</div>
+
+    <a class="btn" id="retry" href="#">Открыть панель</a>
+    <a class="alt" id="direct" href="http://127.0.0.1:8081/panel/" target="_blank" rel="noopener">
+      Открыть в браузере
+    </a>
+
+    <div class="row"><span class="k">панель</span><span>8081</span></div>
+    <div class="row"><span class="k">SOCKS ssh / warp</span><span>1081 / 1082</span></div>
+    <div class="row"><span class="k">HTTP(S) ssh / warp</span><span>1083 / 1084</span></div>
+    <div class="row"><span class="k">Telegram SOCKS5</span><span>1080</span></div>
+
+    <p class="hint" id="hint">
+      С телефона (127.0.0.1) панель открывается без пароля — пароль нужен только
+      с других устройств в сети. Прокси и tg-ws включаются кнопкой в панели;
+      логи в <code>/data/adb/pixie/logs</code>.
+    </p>
+  </div>
+</div>
+
+<script>
+(function () {
+  // WebUI менеджера живёт на https://mui.kernelsu.org, а панель — на
+  // http://127.0.0.1:8081. Петля считается «доверенным origin», поэтому
+  // mixed content не срабатывает, а панель на запросы с 127.0.0.1 не требует
+  // пароля (-panel-local-trust). Если до панели не достучались — показываем
+  // объяснение вместо пустого экрана.
+  var PANEL = 'http://127.0.0.1:8081/panel/';
+  var HEALTH = 'http://127.0.0.1:8081/healthz';
+  var frame = document.getElementById('panel');
+  var fallback = document.getElementById('fallback');
+  var why = document.getElementById('why');
+  var retry = document.getElementById('retry');
+
+  function showPanel() {
+    frame.src = PANEL;
+    frame.style.display = 'block';
+    fallback.style.display = 'none';
+  }
+
+  function showFallback(text) {
+    frame.style.display = 'none';
+    fallback.style.display = 'block';
+    why.textContent = text;
+  }
+
+  // no-cors: содержимое не нужно, важен сам факт «порт отвечает».
+  function probe() {
+    return fetch(HEALTH, { mode: 'no-cors', cache: 'no-store' })
+      .then(function () { return true; })
+      .catch(function () { return false; });
+  }
+
+  function boot() {
+    showFallback('Проверяю панель на 127.0.0.1:8081…');
+    probe().then(function (ok) {
+      if (ok) { showPanel(); return; }
+      showFallback('Панель не отвечает на 127.0.0.1:8081. ' +
+        'Проверьте, что модуль включён и pixie-supervisor запущен: ' +
+        'pidof pixie-supervisor и логи в /data/adb/pixie/logs.');
+    });
+  }
+
+  retry.addEventListener('click', function (e) { e.preventDefault(); boot(); });
+  boot();
+})();
+</script>
+</body>
+</html>

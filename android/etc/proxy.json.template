@@ -1,0 +1,55 @@
+{
+  "ssh": {
+    "enabled": false,
+    "listen": "0.0.0.0:1081",
+    "allow": [
+      "192.168.0.0/16",
+      "10.0.0.0/8",
+      "172.16.0.0/12"
+    ],
+    "user": "",
+    "password": "",
+    "http": {
+      "enabled": false,
+      "listen": "0.0.0.0:1083"
+    },
+    "ssh": {
+      "host": "",
+      "port": 22,
+      "user": "",
+      "password": "",
+      "key": "",
+      "key_file": "",
+      "keepalive": 30,
+      "via": "direct"
+    }
+  },
+  "warp": {
+    "enabled": false,
+    "listen": "0.0.0.0:1082",
+    "allow": [
+      "192.168.0.0/16",
+      "10.0.0.0/8",
+      "172.16.0.0/12"
+    ],
+    "user": "",
+    "password": "",
+    "http": {
+      "enabled": false,
+      "listen": "0.0.0.0:1084"
+    },
+    "warp": {
+      "mode": "masque",
+      "mtu": 1280,
+      "masque": {
+        "account": "",
+        "sni": "",
+        "protocol": "h2",
+        "endpoint": "",
+        "mtu": 1280,
+        "keepalive": 30,
+        "insecure": false
+      }
+    }
+  }
+}
