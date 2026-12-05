@@ -30,7 +30,6 @@ import (
 	"time"
 
 	"pixie/internal/dataroot"
-	"pixie/internal/portal"
 	"pixie/internal/proxyx"
 )
 
@@ -122,7 +121,6 @@ type Options struct {
 	PanelListen   string // -panel-listen: показываем в статусе как «наружу»
 	SSHTunPath    string // -sshtun-config: конфиг SSH-выхода (etc/sshtun.json)
 	WarpPath      string // -warp-config: конфиг WARP-выхода (etc/warpp.json; "" — Android, один файл)
-	PortalPath    string // -portal-config: конфиг обратного туннеля (etc/portal.json)
 	RunDir        string // снимки состояния компонентов: proxy.json, pxe.json
 	PXE           bool   // есть ли в этой сборке PXE-компонент
 	// LocalTrust — считать запросы с этой же машины (127.0.0.1/::1)
@@ -353,8 +351,6 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.handleAction(w, r)
 	case r.URL.Path == "/panel/api/proxy":
 		p.handleProxy(w, r)
-	case r.URL.Path == "/panel/api/portal":
-		p.handlePortal(w, r)
 	case r.URL.Path == "/panel/api/proxy/action":
 		p.handleProxyAction(w, r)
 	case r.URL.Path == "/panel/api/proxy/warp/register":
@@ -1171,122 +1167,6 @@ func (p *Panel) handleProxy(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, p.proxyReply())
 	default:
 		http.Error(w, "GET/POST only", http.StatusMethodNotAllowed)
-	}
-}
-
-// handlePortal — настройки обратного SSH-туннеля (etc/portal.json).
-// GET отдаёт конфиг (пароль SOCKS маскирован) и текущее состояние демона
-// (run/portal.json: ссылка, connected), POST сохраняет атомарно; сам
-// pixie-portal перечитывает файл по mtime и рвёт сессию для применения.
-func (p *Panel) handlePortal(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case http.MethodGet:
-		writeJSON(w, p.portalReply())
-	case http.MethodPost, http.MethodPut:
-		if !p.authorized(r) {
-			http.Error(w, "bad token", http.StatusForbidden)
-			return
-		}
-		var req struct {
-			Config portal.Config `json:"config"`
-		}
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 256<<10))
-		if err != nil {
-			http.Error(w, "bad body: "+err.Error(), http.StatusBadRequest)
-			return
-		}
-		if err := json.Unmarshal(body, &req); err != nil {
-			http.Error(w, "bad json: "+err.Error(), http.StatusBadRequest)
-			return
-		}
-		// Какие поля формы вообще пришли: пустая строка в link_* — это
-		// осознанное «выключить», а отсутствие поля — «не менять».
-		var probe struct {
-			Config map[string]json.RawMessage `json:"config"`
-		}
-		_ = json.Unmarshal(body, &probe)
-		sent := func(k string) bool { _, ok := probe.Config[k]; return ok }
-		// «••••••» из формы означает «не менять»: подставляем прежний пароль.
-		old, _ := portal.Load(p.opt.PortalPath)
-		if req.Config.SocksPass == "••••••" {
-			req.Config.SocksPass = old.SocksPass
-		}
-		if req.Config.AuthPass == "••••••" {
-			req.Config.AuthPass = old.AuthPass
-		}
-		if p.panelCredsAutofill(req.Config.AuthUser, req.Config.AuthPass) ||
-			p.panelCredsAutofill(req.Config.SocksUser, req.Config.SocksPass) {
-			p.log("portal: в полях SOCKS креды панели (автозаполнение браузера) — сохранение отклонено")
-			http.Error(w, "в поле пароля оказался пароль панели (автозаполнение браузера) — введите другой пароль", http.StatusBadRequest)
-			return
-		}
-		// Без листенера пара user/pass не нужна: иначе «выключил внешний
-		// SOCKS» оставлял бы в файле секрет, который потом вернулся бы в auth.
-		if strings.TrimSpace(req.Config.AuthListen) == "" {
-			req.Config.AuthUser = ""
-			req.Config.AuthPass = ""
-		}
-		// url_file в форме нет, а POST заменяет конфиг целиком: без этого
-		// сохранение из панели стирало путь, демон переставал писать
-		// run/portal.url и бот не узнавал новую ссылку. Пусто — «как было»,
-		// иначе — обычное место снимка в RunDir.
-		if strings.TrimSpace(req.Config.URLFile) == "" {
-			req.Config.URLFile = strings.TrimSpace(old.URLFile)
-			if req.Config.URLFile == "" && p.opt.RunDir != "" {
-				req.Config.URLFile = filepath.Join(p.opt.RunDir, "portal.url")
-			}
-		}
-		// link_listen/link_path/link_public_base в старой форме отсутствовали:
-		// POST заменяет конфиг целиком, поэтому без полей сохраняем прежние
-		// значения — иначе сохранение из панели выключало бы листенер ссылки.
-		if !sent("link_listen") {
-			req.Config.LinkListen = old.LinkListen
-		}
-		if !sent("link_path") {
-			req.Config.LinkPath = old.LinkPath
-		}
-		if !sent("link_public_base") {
-			req.Config.LinkPublicBase = old.LinkPublicBase
-		}
-		req.Config.LinkListen = strings.TrimSpace(req.Config.LinkListen)
-		req.Config.LinkPath = strings.TrimSpace(req.Config.LinkPath)
-		req.Config.LinkPublicBase = strings.TrimSpace(req.Config.LinkPublicBase)
-		if err := req.Config.Validate(); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		if err := portal.Save(p.opt.PortalPath, req.Config); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		p.log("portal: конфиг сохранён; демон применит его сам")
-		writeJSON(w, p.portalReply())
-	default:
-		http.Error(w, "GET/POST only", http.StatusMethodNotAllowed)
-	}
-}
-
-// portalReply — конфиг с маскированным секретом + снимок состояния.
-func (p *Panel) portalReply() map[string]any {
-	cfg, err := portal.Load(p.opt.PortalPath)
-	if err != nil {
-		cfg = portal.Config{Port: 22, RotateMinutes: 120}
-	}
-	if cfg.SocksPass != "" {
-		cfg.SocksPass = "••••••"
-	}
-	if cfg.AuthPass != "" {
-		cfg.AuthPass = "••••••"
-	}
-	state := map[string]any{}
-	if b, err := os.ReadFile(filepath.Join(p.opt.RunDir, "portal.json")); err == nil {
-		_ = json.Unmarshal(b, &state)
-	}
-	return map[string]any{
-		"config":   cfg,
-		"state":    state,
-		"link_url": cfg.LinkURL(),
-		"path":     p.opt.PortalPath,
 	}
 }
 

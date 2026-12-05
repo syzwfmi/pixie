@@ -1,15 +1,11 @@
 // pixie-tgbot — Telegram-бот pixie в лице бота BotFather (НЕ пользовательская
 // сессия: user-аккаунт Telethon не используется вообще).
 //
-//	зачем  уведомления из сервисов (новая ссылка портала, сбои синка)
-//	       и команды боту: /menu /status /url /sync
+//	зачем  уведомления из сервисов (сбои синка)
+//	       и команды боту: /menu /status /sync
 //	       инлайн-меню служб: запуск, остановка, перезапуск, хвост лога
 //	транспорт  HTTP Bot API через SOCKS5 :1082 (warp)
 //	конфиг  etc/tgbot.json; пустые bot_token/chat_id наследуются из notify.json
-//
-// Watch-цикл следит за run/portal.url: ссылка сменилась (ротация pinggy) —
-// бот сам шлёт новый адрес в chat_id. Из любой сети актуальный адрес всегда
-// в Telegram, даже когда tailscale лежит.
 package main
 
 import (
@@ -32,7 +28,6 @@ func main() {
 	var (
 		cfgPath    = flag.String("config", "/var/mobile/pixie/etc/tgbot.json", "bot config (JSON)")
 		notifyPath = flag.String("notify-config", "/var/mobile/pixie/etc/notify.json", "notify config fallback")
-		portalURL  = flag.String("portal-url", "/var/mobile/pixie/run/portal.url", "portal url file to watch")
 		logPath    = flag.String("log", "/var/mobile/pixie/logs/pixie-tgbot.log", "log file")
 		memLimit   = flag.Int("memlimit", 128, "jetsam memory limit MB, 0 = leave")
 		plistDir   = flag.String("plist-dir", "/var/jb/Library/LaunchDaemons", "launchd plist directory (только панель)")
@@ -71,9 +66,8 @@ func main() {
 	// То же меню, что и панель, но без деталей: юниты берутся из общего
 	// каталога, действия — из общего пакета svc.
 	menu := &tgbot.Menu{
-		Units:     svc.Catalog(*plistDir, *plistData),
-		PortalURL: func() string { return readFile(*portalURL) },
-		PanelURL:  *panelURL,
+		Units:    svc.Catalog(*plistDir, *plistData),
+		PanelURL: *panelURL,
 		NoStop: map[string]string{
 			"warpp": "через него бот говорит с Telegram",
 		},
@@ -90,13 +84,9 @@ func main() {
 
 	_ = bot.SetCommands(ctx, [][2]string{
 		{"/menu", "службы pixie: запуск, остановка, перезапуск"},
-		{"/status", "краткий статус: vault, портал, синк"},
-		{"/url", "публичная ссылка портала"},
+		{"/status", "краткий статус: vault, синк"},
 		{"/sync", "запустить синк vault"},
 	})
-
-	// уведомление о смене ссылки портала
-	go watchURL(ctx, *portalURL, bot, lg.Printf)
 
 	// команды: только владельцу (chat_id) и тем, кто в allowed
 	allowed := append(cfg.Allowed, cfg.ChatID)
@@ -154,16 +144,6 @@ func main() {
 				if _, err := bot.Send(ctx, m.Chat.ID, text, markup); err != nil {
 					lg.Printf("tgbot: меню: %v", err)
 				}
-			case "/url":
-				link := readFile(*portalURL)
-				if link == "" {
-					link = "портал: ссылки нет (туннель не установлен?)"
-				} else {
-					link = "портал: " + link
-				}
-				if _, err := bot.Send(ctx, m.Chat.ID, link, nil); err != nil {
-					lg.Printf("tgbot: /url: %v", err)
-				}
 			case "/status":
 				if _, err := bot.Send(ctx, m.Chat.ID,
 					serviceStatus()+"\n\nслужбы: /menu", nil); err != nil {
@@ -176,7 +156,7 @@ func main() {
 				}
 			default:
 				text, markup := menu.Home()
-				hint := "команды: /menu — службы, /url — ссылка портала, " +
+				hint := "команды: /menu — службы, " +
 					"/status — статус, /sync — синк vault\n\n"
 				if _, err := bot.Send(ctx, m.Chat.ID, hint+text, markup); err != nil {
 					lg.Printf("tgbot: меню: %v", err)
@@ -195,19 +175,11 @@ func contains64(list []int64, v int64) bool {
 	return false
 }
 
-func readFile(p string) string {
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(b))
-}
-
 func touch(p string) {
 	_ = os.WriteFile(p, []byte(fmt.Sprint(time.Now().UnixNano())), 0o644)
 }
 
-// serviceStatus — краткий статус: vault/portal и синк из healthz и снимков.
+// serviceStatus — краткий статус: vault и синк из healthz и снимков.
 func serviceStatus() string {
 	var out []string
 	client := &http.Client{Timeout: 4 * time.Second}
@@ -217,44 +189,10 @@ func serviceStatus() string {
 	} else {
 		out = append(out, "vault: НЕ отвечает")
 	}
-	if link := readFile("/var/mobile/pixie/run/portal.url"); link != "" {
-		out = append(out, "portal: "+link)
-	} else {
-		out = append(out, "portal: сессии нет")
-	}
 	if _, err := os.Stat("/var/mobile/pixie/run/sync.lock"); err == nil {
 		out = append(out, "синк: идёт прямо сейчас")
 	} else {
 		out = append(out, "синк: простаивает")
 	}
 	return strings.Join(out, "\n")
-}
-
-// watchURL — заметил смену ссылки портала → сообщил.
-func watchURL(ctx context.Context, path string, bot *tgbot.Bot, logf func(string, ...any)) {
-	var last string
-	tick := time.NewTicker(5 * time.Second)
-	defer tick.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-		cur := readFile(path)
-		if cur == "" || cur == last {
-			continue
-		}
-		first := last == ""
-		last = cur
-		msg := "портал: новая ссылка " + cur
-		if first {
-			msg = "портал: ссылка " + cur
-		}
-		if err := bot.Notify(ctx, msg); err != nil {
-			logf("tgbot: notify: %v", err)
-		} else {
-			logf("tgbot: отправлена ссылка %s", cur)
-		}
-	}
 }

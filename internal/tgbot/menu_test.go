@@ -23,7 +23,6 @@ func TestParseCallback(t *testing.T) {
 		{"a|restart|warpp", "act", "restart", "warpp"},
 		{"a|stop|com.pixie.pxe", "act", "stop", "com.pixie.pxe"},
 		{"l|vault", "log", "", "vault"},
-		{"p", "portal", "", ""},
 		{"a|restart", "bad", "", ""},
 		{"zzz", "bad", "", ""},
 	}
@@ -56,9 +55,8 @@ func TestCallbackDataFits(t *testing.T) {
 func TestHomeListsUnits(t *testing.T) {
 	units := svc.Catalog("/a", "/b")
 	m := &Menu{
-		Units:     units,
-		PanelURL:  "http://192.168.1.10:8081/panel/",
-		PortalURL: func() string { return "tcp://example.test:36711" },
+		Units:    units,
+		PanelURL: "http://192.168.1.10:8081/panel/",
 	}
 	text, mk := m.Home()
 	if !strings.Contains(text, fmt.Sprintf("из %d", len(units))) {
@@ -69,14 +67,10 @@ func TestHomeListsUnits(t *testing.T) {
 	}
 	cards := map[string]bool{}
 	var urls []string
-	portal := false
 	for _, row := range mk.Inline {
 		for _, b := range row {
 			if strings.HasPrefix(b.Data, cbCard) {
 				cards[strings.TrimPrefix(b.Data, cbCard)] = true
-			}
-			if b.Data == cbPortal {
-				portal = true
 			}
 			if b.URL != "" {
 				urls = append(urls, b.URL)
@@ -87,10 +81,6 @@ func TestHomeListsUnits(t *testing.T) {
 		if !cards[u.Name] {
 			t.Errorf("в меню нет кнопки службы %q", u.Name)
 		}
-	}
-	// tcp://-ссылку Telegram не принимает в URL-кнопке — она уходит текстом.
-	if !portal {
-		t.Error("нет кнопки портала")
 	}
 	if len(urls) != 1 || urls[0] != m.PanelURL {
 		t.Errorf("ожидалась только URL-кнопка панели, получили %v", urls)

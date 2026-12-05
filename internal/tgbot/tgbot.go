@@ -7,8 +7,8 @@
 //
 // Две роли:
 //   - уведомления: Notify() — отправка строки в chat_id (используется
-//     portal'ом при ротации публичной ссылки и sync-модулем при сбоях);
-//   - команды и меню: long-poll getUpdates — /url, /status, /sync, /menu,
+//     sync-модулем при сбоях);
+//   - команды и меню: long-poll getUpdates — /status, /sync, /menu,
 //     инлайн-кнопки служб (start/stop/restart) в menu.go.
 //
 // Всё работает без fork/exec — чистые HTTP-вызовы из Go.

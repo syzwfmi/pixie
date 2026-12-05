@@ -3,7 +3,7 @@
 #
 #   sh /var/mobile/pixie/tailscale.sh status
 #   sh /var/mobile/pixie/tailscale.sh login tskey-auth-…     # первый вход в tailnet
-#   sh /var/mobile/pixie/tailscale.sh funnel                # vault, dav и ссылка портала
+#   sh /var/mobile/pixie/tailscale.sh funnel                # vault и dav
 #   sh /var/mobile/pixie/tailscale.sh unfunnel              # снять публикацию
 #
 # Ключ можно не писать в командной строке (иначе он останется в истории sh):
@@ -11,17 +11,12 @@
 # `login` без аргумента. tswrap к ключу отношения не имеет: он только поднимает
 # jetsam-лимит и делает exec tailscaled.
 #
-# Funnel публикует ТОЛЬКО веб-vault (:8090) на /vault и WebDAV (:8091) на /dav,
-# а также петлевой листенер текущей ссылки портала на его секретном пути
-# (link_listen/link_path из etc/portal.json) — если он включён.
+# Funnel публикует ТОЛЬКО веб-vault (:8090) на /vault и WebDAV (:8091) на /dav.
 # Панель наружу не выставляется: она запускает юниты и даёт root-шелл, и раньше
 # жила на том же origin (`/`), что и vault, — то есть XSS в заметке (S-5)
 # дотягивался до панели. Теперь панель доступна только из tailnet/LAN и через
 # SSH-туннель; её пароль всё равно обязателен, и скрипт отказывается публиковать
 # что-либо, если панель открыта без пароля (порт 8081 слушает LAN).
-#
-# Смена link_path в etc/portal.json требует повторного запуска `funnel`: скрипт
-# начинает с reset и пересобирает все пути, старый секретный путь умирает.
 set -e
 
 SOCK=/var/mobile/pixie/tailscale/tailscaled.sock
@@ -53,14 +48,6 @@ need_root() {
 
 dnsname() {
     ts status --json 2>/dev/null | sed -n 's/.*"DNSName": *"\([^"]*\)".*/\1/p' | head -1 | sed 's/\.$//'
-}
-
-# json_field — строковое значение поля из etc/portal.json. jq на телефоне нет,
-# а файл пишет панель (json.MarshalIndent): одно поле на строку.
-PORTAL_JSON=/var/mobile/pixie/etc/portal.json
-json_field() {
-    [ -f "$PORTAL_JSON" ] || return 0
-    sed -n 's/.*"'"$1"'":[[:space:]]*"\([^"]*\)".*/\1/p' "$PORTAL_JSON" | head -1
 }
 
 # clean_key убирает CR/пробелы/переводы строк: ключ копируют из браузера и из
@@ -202,23 +189,6 @@ funnel)
         echo "заглушка не отвечает (HTTP $gcode) — / не публикую" >&2
         echo "  панель должна слушать 127.0.0.1:8082 (-decoy-listen)" >&2
     fi
-    # Листенер текущей ссылки портала: отдельный петлевой HTTP-сервер, наружу
-    # уходит только его секретный путь. Пустые поля — функция выключена.
-    LINK_LISTEN=$(json_field link_listen)
-    LINK_PATH=$(json_field link_path)
-    LINK_PATH_PUB=""
-    if [ -n "$LINK_LISTEN" ] && [ -n "$LINK_PATH" ]; then
-        lcode=$(curl -s -m 3 -o /dev/null -w '%{http_code}' "http://$LINK_LISTEN/" || echo 000)
-        if [ "$lcode" = "200" ] || [ "$lcode" = "503" ]; then
-            ts funnel --bg --https=443 --set-path="$LINK_PATH" "http://$LINK_LISTEN" \
-                && echo "ссылка: $LINK_PATH -> $LINK_LISTEN"
-            LINK_PATH_PUB=$LINK_PATH
-            published=1
-        else
-            echo "листенер ссылки не отвечает (HTTP $lcode) — $LINK_PATH не публикую" >&2
-            echo "  включить: link_listen/link_path в /var/mobile/pixie/etc/portal.json" >&2
-        fi
-    fi
     if [ "$published" = "0" ]; then
         echo "ничего не опубликовано: и vault, и WebDAV не отвечают" >&2
         exit 1
@@ -227,7 +197,6 @@ funnel)
     ts serve status
     name=$(dnsname)
     [ -n "$name" ] && echo "URL: https://$name/vault/ (заметки), https://$name/dav/ (Obsidian)"
-    [ -n "$name" ] && [ -n "$LINK_PATH_PUB" ] && echo "текущая ссылка туннеля: https://$name$LINK_PATH_PUB"
     echo "панель наружу не публикуется: https://$name$PANEL_PATH/ снаружи — заглушка;"
     echo "доступ: из tailnet/LAN http://<lan-ip>:8081$PANEL_PATH/."
     echo "(если выше ошибка про funnel — включите Funnel для узла:"

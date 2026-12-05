@@ -237,7 +237,7 @@
     textarea, select { background: #161b21; }
   }
   input::placeholder, textarea::placeholder { color: var(--dim); opacity: .85; }
-  /* Секреты прокси/портала: текст маскируется, но это не type=password —
+  /* Секреты прокси: текст маскируется, но это не type=password —
      иначе браузер видит «форму входа» и подставляет логин/пароль панели. */
   input.secret { -webkit-text-security: disc; text-security: disc; }
   input:focus, textarea:focus, select:focus { outline: 0; border-color: var(--acc); }
@@ -329,7 +329,6 @@
 <nav id="nav">
   <a data-page="status" class="on">Status</a>
   <a data-page="proxy">Proxy</a>
-  <a data-page="portal">Portal</a>
   <a data-page="pxe" hidden>PXE</a>
   <a data-page="logs">Logs</a>
   <a data-page="system">System</a>
@@ -337,8 +336,8 @@
 
 <main>
   <!-- Службы: LuCI-таблица «что сейчас работает». Настройки модулей — в
-       отдельных вкладках Proxy / Portal / PXE, кнопка «настройки» в строке
-       службы переключает на нужный таб. -->
+       отдельных вкладках Proxy / PXE, кнопка «настройки» в строке службы
+       переключает на нужный таб. -->
   <div class="page" id="page-status">
     <section class="card" id="unitscard">
       <h2><span class="lbl">службы</span> <span class="tag">процессы под launchd</span></h2>
@@ -364,55 +363,6 @@
           <button id="pdirect" title="проверить, что интернет вообще есть, без туннеля">проверить напрямую</button>
         </div>
         <div class="hint">Пароль/ключ показываются как «••••••»: если не менять поле, останется прежнее значение.</div>
-      </div>
-    </section>
-  </div>
-
-  <div class="page" id="page-portal" hidden>
-    <section class="card" id="portalcard">
-      <h2><span class="dot" id="portaldot"></span><span class="lbl">портал</span>
-        <span class="badge tag">компонент</span>
-        <span class="tag">обратный SSH-туннель наружу</span></h2>
-      <div class="card-b">
-        <div class="sub">телефон держит исходящий ssh-сеанс к публичному туннельному провайдеру и публикует локальные порты. Файл <code>etc/portal.json</code>. Сохранение рвёт сессию и переподключается — публичная ссылка при этом меняется</div>
-        <div class="pstat" id="portalstate">загрузка...</div>
-        <div class="pstat" id="portallink" hidden></div>
-        <div class="fields">
-          <label>включён</label><div class="check"><input type="checkbox" data-pf="enabled"> <span class="muted">держать туннель</span></div>
-          <label for="pf_host">host провайдера</label><input id="pf_host" data-pf="host" placeholder="a.pinggy.io">
-          <label for="pf_port">порт</label><input id="pf_port" type="number" min="1" max="65535" data-pf="port">
-          <label for="pf_user">user (токен провайдера)</label><input id="pf_user" data-pf="user" placeholder="пусто = анонимный режим">
-          <label for="pf_key">ключ клиента (обязателен)</label><input id="pf_key" data-pf="key_file" placeholder="/var/mobile/.ssh/sync_ed25519">
-          <label for="pf_via">endpoint — через что дозвон</label>
-          <select id="pf_via" data-pf="via_mode">
-            <option value="warp">через WARP (SOCKS5 127.0.0.1:1082)</option>
-            <option value="sshtun">через SSHTUN (SOCKS5 127.0.0.1:1081)</option>
-            <option value="direct">напрямую</option>
-            <option value="socks">свой SOCKS5…</option>
-          </select>
-          <div id="pf_sockswrap" hidden>
-            <label for="pf_socks">SOCKS5 адрес</label><input id="pf_socks" data-pf="via_addr" placeholder="host:port" autocomplete="off">
-            <label for="pf_su">socks user</label><input id="pf_su" data-pf="socks_user" placeholder="если нужно" autocomplete="new-password">
-            <label for="pf_sp">socks pass</label><input id="pf_sp" type="text" class="secret" data-pf="socks_pass" placeholder="•••••• = не менять" autocomplete="new-password">
-          </div>
-          <label for="pf_au">SOCKS5 наружу — адрес (только петля)</label><input id="pf_au" data-pf="auth_listen" placeholder="127.0.0.1:1085 — пусто = публиковать без пароля" autocomplete="off">
-          <label for="pf_auu">SOCKS5 наружу — user</label><input id="pf_auu" data-pf="auth_user" placeholder="обязателен, если задан адрес" autocomplete="new-password">
-          <label for="pf_aup">SOCKS5 наружу — pass</label><input id="pf_aup" type="text" class="secret" data-pf="auth_pass" placeholder="•••••• = не менять" autocomplete="new-password">
-          <label for="pf_rotate">ротация ссылки, минут</label><input id="pf_rotate" type="number" min="1" data-pf="rotate_minutes">
-          <label for="pf_ll">ссылка по Funnel — адрес (только петля)</label><input id="pf_ll" data-pf="link_listen" placeholder="127.0.0.1:8093 — пусто = выключено" autocomplete="off">
-          <label for="pf_lp">ссылка по Funnel — секретный путь</label><input id="pf_lp" data-pf="link_path" placeholder="/p/0123456789abcdef" autocomplete="off">
-          <label for="pf_lb">ссылка по Funnel — публичный базовый URL</label><input id="pf_lb" data-pf="link_public_base" placeholder="https://&lt;узел&gt;.&lt;tailnet&gt;.ts.net" autocomplete="off">
-          <div class="hint">листенер отдаёт текущую ссылку туннеля по секретному пути: <code>GET /</code> — текст, <code>GET /state.json</code> — состояние. Публикует его <code>tailscale.sh funnel</code>; смена пути требует повторного запуска скрипта. Без живого tailscaled снаружи недоступно</div>
-          <label for="pf_fwd">форварды</label>
-          <textarea id="pf_fwd" data-pf="forwards" rows="3" placeholder="127.0.0.1:8090 | 0&#10;127.0.0.1:22 | 0"></textarea>
-          <div class="hint">строка: <code>local | remote_port</code>. local — сервис на телефоне, remote_port — порт у провайдера (0 — назначит сам). Чтобы публиковать sshd, добавьте <code>127.0.0.1:22 | 0</code> — вход только по ключам из authorized_keys</div>
-          <div class="hint">внешний SOCKS5 с паролем: укажите адрес <code>127.0.0.1:1085</code>, user и pass, а в форвардах — <code>127.0.0.1:1085 | 0</code>. Порт слушает только петлю; провайдер публикует его наружу, и без пары user/pass клиента не пустит. Сам SSHTUN при этом остаётся без учётки</div>
-        </div>
-        <div class="row" style="margin-top:10px">
-          <button class="primary" data-pact="psave">сохранить</button>
-          <button data-svc="portal" data-act="restart" title="перезапустить pixie-portal — сессия поднимется заново, ссылка сменится">перезапустить pixie-portal</button>
-        </div>
-        <div class="hint">Другой провайдер (не pinggy): поменяйте host/port/user и форварды; ссылка ищется в баннере/служебной сессии — pinggy печатает её там же. Для TCP-протоколов (v2ray VMess без ws) нужен провайдер с TCP-туннелями: бесплатный HTTP-режим pinggy пропускает только HTTP/WebSocket.</div>
       </div>
     </section>
   </div>
@@ -548,7 +498,7 @@ const state = {
 // SETTINGS_CARDS — служба → вкладка её настроек. ssh и warp — два разных
 // юнита, но настраиваются в одной вкладке «прокси»: у каждого выхода свой
 // файл, поэтому вкладка общая и правит оба.
-const SETTINGS_CARDS = { sshtun: 'proxy', warpp: 'proxy', proxy: 'proxy', portal: 'portal', pxe: 'pxe' };
+const SETTINGS_CARDS = { sshtun: 'proxy', warpp: 'proxy', proxy: 'proxy', pxe: 'pxe' };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -1120,120 +1070,6 @@ async function loadProxies() {
   }
 }
 
-// ---------- портал (обратный SSH-туннель) ----------
-
-// loadPortal читает конфиг и состояние демона (ссылка, connected).
-async function loadPortal() {
-  const pf = (k) => document.querySelector(`[data-pf="${k}"]`);
-  try {
-    const d = await api(BASE + '/api/portal');
-    const c = d.config || {};
-    pf('enabled').checked = !!c.enabled;
-    pf('host').value = c.host || '';
-    pf('port').value = c.port || 22;
-    pf('user').value = c.user || '';
-    pf('key_file').value = c.key_file || '';
-    pf('rotate_minutes').value = c.rotate_minutes || 120;
-    // via: "" — напрямую, warp/sshtun — выходы телефона, иначе SOCKS5-адрес
-    const via = String(c.via || '').trim();
-    const low = via.toLowerCase();
-    const mode = (low === '' || low === 'direct') ? 'direct' : low === 'warp' ? 'warp' : low === 'sshtun' ? 'sshtun' : 'socks';
-    pf('via_mode').value = mode;
-    pf('via_addr').value = mode === 'socks' ? via : '';
-    pf('socks_user').value = c.socks_user || '';
-    pf('socks_pass').value = c.socks_pass || '';
-    pf('auth_listen').value = c.auth_listen || '';
-    pf('auth_user').value = c.auth_user || '';
-    pf('auth_pass').value = c.auth_pass || '';
-    pf('forwards').value = (c.forwards || []).map((f) => `${f.local} | ${f.remote_port || 0}`).join('\n');
-    pf('link_listen').value = c.link_listen || '';
-    pf('link_path').value = c.link_path || '';
-    pf('link_public_base').value = c.link_public_base || '';
-    renderPortalSocks();
-    renderPortalState(d.state || {});
-    renderPortalLink(d.link_url || '');
-  } catch (e) {
-    $('portalstate').innerHTML = `<span class="muted">портал недоступен: ${esc(e.message)}</span>`;
-  }
-}
-
-// renderPortalSocks прячет поле SOCKS5-адреса, когда выбран warp/sshtun/direct.
-function renderPortalSocks() {
-  const mode = document.querySelector('[data-pf="via_mode"]').value;
-  $('pf_sockswrap').hidden = mode !== 'socks';
-}
-
-// renderPortalLink — публичный адрес листенера текущей ссылки (если задан
-// link_public_base) и кнопка «скопировать».
-function renderPortalLink(url) {
-  const box = $('portallink');
-  if (!box) return;
-  if (!url) {
-    box.hidden = true;
-    box.textContent = '';
-    return;
-  }
-  box.hidden = false;
-  box.innerHTML = `<span class="k">ссылка по Funnel</span> <a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a> <button data-pact="pcopy" data-url="${esc(url)}">скопировать</button>`;
-}
-
-// renderPortalState — строка состояния: ссылка и связность сессии.
-function renderPortalState(st) {  const box = $('portalstate');
-  const dot = $('portaldot');
-  if (dot) dot.className = 'dot ' + (st.connected ? 'ok' : st.error ? 'bad' : '');
-  const parts = [];
-  parts.push(`<span class="k">состояние</span> <b>${st.connected ? 'сеанс установлен' : 'нет сеанса'}</b>`);
-  if (st.via) parts.push(`<span class="k">через</span> ${esc(st.via)}`);
-  if (st.url) parts.push(`<span class="k">ссылка</span> <a href="${esc(st.url)}" target="_blank" rel="noopener">${esc(st.url)}</a>`);
-  if (st.error) parts.push(`<span class="k">ошибка</span> ${esc(st.error)}`);
-  box.innerHTML = parts.join(' · ');
-}
-
-// collectPortal собирает конфиг из формы.
-function collectPortal() {
-  const pf = (k) => document.querySelector(`[data-pf="${k}"]`);
-  const val = (k) => { const el = pf(k); return el ? el.value.trim() : ''; };
-  const num = (k, d) => { const n = parseInt(val(k), 10); return isNaN(n) ? d : n; };
-  const mode = val('via_mode') || 'direct';
-  const via = mode === 'socks' ? val('via_addr') : mode === 'direct' ? '' : mode;
-  const forwards = val('forwards').split('\n').map((s) => s.trim()).filter(Boolean).map((line) => {
-    const [local, remote] = line.split('|').map((x) => (x || '').trim());
-    return { local, remote_port: parseInt(remote, 10) || 0 };
-  });
-  return {
-    enabled: pf('enabled').checked,
-    host: val('host'),
-    port: num('port', 22),
-    user: val('user'),
-    key_file: val('key_file'),
-    via,
-    socks_user: val('socks_user'),
-    socks_pass: val('socks_pass'),
-    auth_listen: val('auth_listen'),
-    auth_user: val('auth_user'),
-    auth_pass: val('auth_pass'),
-    link_listen: val('link_listen'),
-    link_path: val('link_path'),
-    link_public_base: val('link_public_base'),
-    forwards,
-    rotate_minutes: num('rotate_minutes', 120),
-  };
-}
-
-async function savePortal() {
-  try {
-    const config = collectPortal();
-    const d = await api(BASE + '/api/portal', { method: 'POST', body: JSON.stringify({ config }) });
-    const c = d.config || {};
-    document.querySelector('[data-pf="socks_pass"]').value = c.socks_pass || '';
-    document.querySelector('[data-pf="auth_pass"]').value = c.auth_pass || '';
-    renderPortalState(d.state || {});
-    toast('портал: сохранено — сессия переподключится, ссылка сменится');
-  } catch (e) {
-    toast('портал: ' + e.message, true);
-  }
-}
-
 function collectProxy(name) {
   const card = document.querySelector(`[data-proxy="${name}"]`);
   const get = (k) => card.querySelector(`[data-f="${k}"]`);
@@ -1721,7 +1557,7 @@ document.addEventListener('click', (e) => {
   if (b) act(b.dataset.svc, b.dataset.act);
   const cfg = e.target.closest('button[data-cfg]');
   if (cfg) {
-    // «настройки» в строке службы → вкладка модуля (proxy/portal/pxe).
+    // «настройки» в строке службы → вкладка модуля (proxy/pxe).
     switchTab(SETTINGS_CARDS[cfg.dataset.cfg] || cfg.dataset.cfg);
   }
 });
@@ -1750,14 +1586,6 @@ $('proxies').addEventListener('click', (e) => {
 });
 $('proxies').addEventListener('change', (e) => {
   if (e.target.matches('[data-f="warp.mode"]')) syncWarpMode();
-});
-$('portalcard').addEventListener('click', (e) => {
-  const b = e.target.closest('button[data-pact]');
-  if (b && b.dataset.pact === 'psave') savePortal();
-  if (b && b.dataset.pact === 'pcopy') copyText(b.dataset.url);
-});
-$('portalcard').addEventListener('change', (e) => {
-  if (e.target.matches('[data-pf="via_mode"]')) renderPortalSocks();
 });
 $('pdirect').addEventListener('click', () => proxyAction('direct', 'test'));
 $('settings').addEventListener('click', openSettings);
@@ -1799,7 +1627,7 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 
-refresh().then(loadLog).then(loadProxies).then(loadPortal);
+refresh().then(loadLog).then(loadProxies);
 setInterval(() => { if (!document.hidden) refresh(true); }, 5000);
 setInterval(() => { if (!document.hidden && state.follow) loadLog(); }, 3000);
 </script>

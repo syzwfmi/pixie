@@ -25,7 +25,6 @@ func panelWithAuth(t *testing.T, dir string) *Panel {
 		PanelToken:    "tok",
 		SSHTunPath:    filepath.Join(dir, "sshtun.json"),
 		WarpPath:      filepath.Join(dir, "warpp.json"),
-		PortalPath:    filepath.Join(dir, "portal.json"),
 		RunDir:        filepath.Join(dir, "run"),
 	})
 }
@@ -36,11 +35,7 @@ func postPanel(t *testing.T, p *Panel, path, body string) *httptest.ResponseReco
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("X-Panel-Token", "tok")
 	w := httptest.NewRecorder()
-	if path == "/panel/api/proxy" {
-		p.handleProxy(w, r)
-	} else {
-		p.handlePortal(w, r)
-	}
+	p.handleProxy(w, r)
 	return w
 }
 
@@ -64,21 +59,5 @@ func TestProxySaveRejectsPanelCreds(t *testing.T) {
 	ok := strings.Replace(body, "panelpass1", "sockspass1", 1)
 	if w := postPanel(t, p, "/panel/api/proxy", ok); w.Code != http.StatusOK {
 		t.Fatalf("обычный пароль должен сохраняться: code=%d body=%s", w.Code, w.Body)
-	}
-}
-
-// TestPortalSaveRejectsPanelCreds — то же для внешнего SOCKS портала.
-func TestPortalSaveRejectsPanelCreds(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "run"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	p := panelWithAuth(t, dir)
-	body := `{"config":{"enabled":false,"host":"a.pinggy.io","port":443,
-		"key_file":"/k","via":"warp","auth_listen":"127.0.0.1:1085",
-		"auth_user":"admin","auth_pass":"panelpass1",
-		"forwards":[{"local":"127.0.0.1:1085"}]}}`
-	if w := postPanel(t, p, "/panel/api/portal", body); w.Code != http.StatusBadRequest {
-		t.Fatalf("креды панели должны отклоняться: code=%d body=%s", w.Code, w.Body)
 	}
 }

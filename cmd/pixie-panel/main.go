@@ -58,8 +58,6 @@ func main() {
 			"SSH tunnel config (JSON)")
 		warpCfg = flag.String("warp-config", "/var/mobile/pixie/etc/warpp.json",
 			"WARP config (JSON; пусто — один файл с ssh)")
-		portalCfg = flag.String("portal-config", "/var/mobile/pixie/etc/portal.json",
-			"reverse SSH tunnel config (JSON)")
 		runDir   = flag.String("run-dir", "/var/mobile/pixie/run", "component snapshots (sshtun.json, warpp.json, pxe.json)")
 		httpRoot = flag.String("http-root", "/var/mobile/pixie/http", "boot artifacts directory")
 		nfsRoot  = flag.String("nfs-root", "/var/mobile/pixie/nfs/persist", "NFS export root (/persist mirror)")
@@ -178,7 +176,6 @@ func main() {
 		PanelListen:   *panelListen,
 		SSHTunPath:    *sshCfg,
 		WarpPath:      *warpCfg,
-		PortalPath:    *portalCfg,
 		RunDir:        *runDir,
 		PXE:           *pxeOn,
 		LocalTrust:    *localTrust,

@@ -19,8 +19,6 @@ import (
 // задаёт вызывающий, поэтому меню не знает, из какой сборки запущено.
 type Menu struct {
 	Units []svc.Unit
-	// PortalURL отдаёт актуальную публичную ссылку портала ("" — нет).
-	PortalURL func() string
 	// PanelURL — адрес панели для кнопки-ссылки ("" — кнопки нет).
 	PanelURL string
 	// NoStop — службы, которые нельзя останавливать из бота: имя → причина.
@@ -32,11 +30,10 @@ type Menu struct {
 
 // callback_data: Telegram разрешает 64 байта, метки служб укладываются с запасом.
 const (
-	cbHome   = "h"
-	cbCard   = "s|"
-	cbAct    = "a|"
-	cbLog    = "l|"
-	cbPortal = "p"
+	cbHome = "h"
+	cbCard = "s|"
+	cbAct  = "a|"
+	cbLog  = "l|"
 )
 
 var (
@@ -48,13 +45,6 @@ func (m *Menu) logf(format string, args ...any) {
 	if m.Logf != nil {
 		m.Logf(format, args...)
 	}
-}
-
-func (m *Menu) portal() string {
-	if m.PortalURL == nil {
-		return ""
-	}
-	return strings.TrimSpace(m.PortalURL())
 }
 
 // Home — главное меню: сколько служб запущено и кнопки по службам.
@@ -79,15 +69,6 @@ func (m *Menu) Home() (string, *Markup) {
 		rows = append(rows, row)
 	}
 	nav := []Button{{Text: "↻ обновить", Data: cbHome}}
-	if link := m.portal(); link != "" {
-		// pinggy отдаёт tcp://host:port — это не кликабельный URL для Telegram,
-		// такую ссылку бот присылает текстом по кнопке.
-		if isWebURL(link) {
-			nav = append(nav, Button{Text: "портал", URL: link})
-		} else {
-			nav = append(nav, Button{Text: "портал", Data: cbPortal})
-		}
-	}
 	if m.PanelURL != "" {
 		nav = append(nav, Button{Text: "панель", URL: m.PanelURL})
 	}
@@ -209,16 +190,6 @@ func (m *Menu) Serve(ctx context.Context, b *Bot, cq *CallbackQuery) {
 		if _, err := b.Send(ctx, chatID, u.Name+" · лог\n\n"+log, nil); err != nil {
 			m.logf("меню: лог %s: %v", u.Name, err)
 		}
-	case "portal":
-		answer("")
-		link := m.portal()
-		text := "портал: " + link
-		if link == "" {
-			text = "портал: ссылки нет (туннель не установлен?)"
-		}
-		if _, err := b.Send(ctx, chatID, text, nil); err != nil {
-			m.logf("меню: портал: %v", err)
-		}
 	case "card":
 		text, mk, ok := m.Card(name, "")
 		if !ok {
@@ -285,16 +256,8 @@ func parseCallback(data string) (kind, action, name string) {
 		return "act", parts[0], parts[1]
 	case strings.HasPrefix(data, cbLog):
 		return "log", "", strings.TrimPrefix(data, cbLog)
-	case data == cbPortal:
-		return "portal", "", ""
 	}
 	return "bad", "", ""
-}
-
-// isWebURL — годится ли ссылка в URL-кнопку Telegram (tcp:// — нет).
-func isWebURL(s string) bool {
-	p := strings.ToLower(strings.TrimSpace(s))
-	return strings.HasPrefix(p, "http://") || strings.HasPrefix(p, "https://")
 }
 
 func stateLine(st svc.State) string {

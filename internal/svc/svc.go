@@ -83,14 +83,6 @@ func Catalog(plistDir, dataPlistDir string) []Unit {
 			CanStop: true,
 		},
 		{
-			Label:   "com.pixie.portal",
-			Name:    "portal",
-			Desc:    "обратный SSH-туннель наружу (pinggy), ротация ссылки",
-			Plist:   dataPlistDir + "/com.pixie.portal.plist",
-			Logs:    []string{"/var/mobile/pixie/logs/pixie-portal.log"},
-			CanStop: true,
-		},
-		{
 			Label: "com.pixie.vault",
 			Name:  "vault",
 			Desc:  "веб-vault: заметки, просмотр и правка · Funnel /vault",
