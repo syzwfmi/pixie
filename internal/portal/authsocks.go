@@ -63,6 +63,9 @@ func (r *Runner) serveAuthSocks(ctx context.Context, cfg Config) (net.Listener, 
 // serveAuthConn — один клиент: рукопожатие с паролем, CONNECT, проброс байтов.
 func (r *Runner) serveAuthConn(ctx context.Context, cfg Config, c net.Conn) {
 	defer c.Close()
+	// Дедлайн нужен только на рукопожатие: клиент может молчать, а медленный
+	// выход (WARP до Telegram DC — до 20 с) иначе обрывал бы соединение ровно
+	// в момент ответа на CONNECT. После запроса дедлайн снимаем.
 	_ = c.SetDeadline(time.Now().Add(20 * time.Second))
 
 	if err := socksServerHandshake(c, cfg.AuthUser, cfg.AuthPass); err != nil {
@@ -77,13 +80,16 @@ func (r *Runner) serveAuthConn(ctx context.Context, cfg Config, c net.Conn) {
 		_ = socksReply(c, socksRepCmdNotSupport)
 		return
 	}
+	_ = c.SetDeadline(time.Time{})
 	up, err := dialTarget(ctx, cfg, target)
 	if err != nil {
 		r.logf("portal: socks5 %s -> %s: %v", c.RemoteAddr(), target, err)
+		_ = c.SetWriteDeadline(time.Now().Add(10 * time.Second))
 		_ = socksReply(c, socksRepHostUnreach)
 		return
 	}
 	defer up.Close()
+	_ = c.SetWriteDeadline(time.Now().Add(10 * time.Second))
 	if err := socksReply(c, socksRepSuccess); err != nil {
 		return
 	}
