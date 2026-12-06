@@ -600,6 +600,11 @@ input.rename{width:100%;font:inherit;color:var(--text);background:var(--card2);
 .mode-fab.hidden-for-kb{display:none}
 @media (hover:none){.mode-fab{opacity:1}}
 @media (prefers-reduced-motion: reduce){.mode-fab{transition:none}}
+/* Документ целиком: один CodeMirror вместо отрендеренных блоков. Ширина и
+   отступы — как у статьи, чтобы при переключении не прыгала колонка. */
+.whole-cm{padding:1.2em 0 30vh}
+.whole-cm .cm-editor{max-width:52rem}
+@media (max-width:820px){.whole-cm{padding:0 0 30vh}}
 .fmtbar{display:flex;gap:4px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line);
   position:sticky;top:0;z-index:20;
   background:color-mix(in srgb,var(--bg) 92%,transparent);

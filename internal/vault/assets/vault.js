@@ -507,6 +507,11 @@
 
   function showMode(mode, silent) {
     if (mode === 'edit' && !canEdit()) mode = 'read';
+    if (wholeOpen()) {
+      // Пока документ целиком в редакторе, смену режима обслуживает он сам.
+      current.mode = mode;
+      return Promise.resolve();
+    }
     // Незафиксированная правка на месте не теряется при смене режима.
     if (inlineEdit && mode !== current.mode) commitInlineEdit(false, true);
     if (appendState && mode !== current.mode) commitAppend(true);
@@ -562,6 +567,13 @@
       mb.title = label;
       mb.setAttribute('aria-label', label);
       mb.setAttribute('data-mode', mode !== 'edit' ? 'read' : (current.source ? 'source' : 'edit'));
+      // Пока документ целиком открыт, кнопка ведёт обратно к блокам.
+      if (wholeOpen()) {
+        mb.textContent = 'к тексту';
+        mb.title = 'к тексту';
+        mb.setAttribute('aria-label', 'к тексту');
+        mb.setAttribute('data-mode', 'whole');
+      }
     }
     try {
       // Хеш (#L51, #^block, #заголовок) сохраняем: иначе переключение
@@ -577,10 +589,17 @@
   // Цикл: чтение → правка на месте → «исходник» → чтение.
   function cycleMode() {
     if (!canEdit()) return;
+    if (wholeOpen()) { closeWholeEditor(true); return; }
     if (current.mode !== 'edit') {
       current.source = false;
       saveSourceFlag();
       return showMode('edit');
+    }
+    // В правке на месте кнопка ведёт в «документ целиком». Если редактор
+    // целиком уже открыт (двойное нажатие), ничего не делаем.
+    if (!current.source && window.VaultCMWhole) {
+      if (wholeOpen()) return;
+      if (openWholeEditor()) return;
     }
     if (!current.source) {
       if (liveState.ta) finishLiveEdit();
@@ -595,6 +614,75 @@
 
   function saveSourceFlag() {
     try { localStorage.setItem('pixie.vault.source', current.source ? '1' : '0'); } catch (e) { /* приватный режим */ }
+  }
+
+  // ---------- единый редактор на весь документ (эксперимент) ----------
+  // Отдельный слой рядом с правкой по блокам: включается кнопкой режима,
+  // когда уже открыта правка на месте. Всё замечание целиком в одном
+  // CodeMirror, поэтому текст ведёт себя как файл, а не как набор <p>.
+  var whole = null;
+
+  function wholeOpen() { return !!whole; }
+
+  function openWholeEditor() {
+    if (!noteEl || !editor || !window.VaultCMWhole) return false;
+    // Повторный вызов (двойное нажатие кнопки) не должен открывать второй
+    // редактор: старый уже стоит, просто оставляем его.
+    if (whole) return true;
+    if (inlineEdit) commitInlineEdit(false, true);
+    if (appendState) commitAppend(true);
+    var host = document.createElement('div');
+    host.className = 'whole-cm';
+    host.setAttribute('role', 'textbox');
+    host.setAttribute('aria-label', 'текст заметки');
+    noteEl.style.display = 'none';
+    noteEl.parentNode.insertBefore(host, noteEl.nextSibling);
+    var w = { host: host, cm: null, text: editor.value };
+    w.cm = window.VaultCMWhole.create(host, editor.value, {
+      onChange: function (t) {
+        // Автосохранение на время набора не запускаем: сохраняется по Ctrl+S
+        // или при выходе из режима.
+        editor.value = t;
+        if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+        current.dirty = true;
+      },
+      onSave: function () { closeWholeEditor(true); }
+    });
+    whole = w;
+    try {
+      history.replaceState(history.state || null, '',
+        noteURL(current.path) + '?edit=1&whole=1' + (location.hash || ''));
+    } catch (e) { /* file:// */ }
+    var modeBtn = $('#mode-btn');
+    if (modeBtn) {
+      modeBtn.classList.add('fab-whole');
+      modeBtn.textContent = 'к тексту';
+      modeBtn.title = 'к тексту';
+      modeBtn.setAttribute('aria-label', 'к тексту');
+      modeBtn.setAttribute('data-mode', 'whole');
+    }
+    return true;
+  }
+
+  function closeWholeEditor(saveNow) {
+    if (!whole) return Promise.resolve();
+    var w = whole;
+    whole = null;
+    var t = w.cm ? w.cm.getText() : w.text;
+    if (w.cm) { try { w.cm.destroy(); } catch (e) { /* уже удалён */ } }
+    if (w.host && w.host.parentNode) w.host.parentNode.removeChild(w.host);
+    editor.value = t;
+    noteEl.style.display = '';
+    current.dirty = true;
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    var done = saveNow ? save(true) : Promise.resolve();
+    return done.then(function () {
+      if (isLiveEdit()) return renderLive();
+    }).then(function () {
+      var modeBtn = $('#mode-btn');
+      if (modeBtn) modeBtn.classList.remove('fab-whole');
+      showMode('edit', true);
+    });
   }
 
   // ---------- сохранение ----------
@@ -2215,7 +2303,7 @@
     if (p && p.parentNode) p.parentNode.removeChild(p);
     text = text.replace(/^\s+|\s+$/g, '');
     if (!text) return Promise.resolve();
-    var base = editor.value.replace(/\s*$/, '');
+    var base = editor.value.replace(/\n+$/, '');
     editor.value = (base ? base + '\n\n' : '') + text + '\n';
     markDirty();
     return save(true).then(function () {

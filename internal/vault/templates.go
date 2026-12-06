@@ -448,7 +448,8 @@ const vaultTemplates = `{{define "head"}}<!doctype html>
 
 {{if .Logged}}<script src="{{.Base}}/static/vaultkit.js?v={{.AssetVer}}" defer></script>
 <script src="{{.Base}}/static/vault.js?v={{.AssetVer}}" defer></script>
-<script src="{{.Base}}/static/cm-vault.js?v={{.AssetVer}}" defer></script>{{end}}
+<script src="{{.Base}}/static/cm-vault.js?v={{.AssetVer}}" defer></script>
+<script src="{{.Base}}/static/cm-whole.js?v={{.AssetVer}}" defer></script>{{end}}
 </body></html>{{end}}
 
 {{define "index"}}{{template "head" .}}
