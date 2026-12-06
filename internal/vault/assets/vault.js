@@ -1408,8 +1408,9 @@
       block.appendChild(host);
       ie.host = host;
       ie.cm = window.VaultCM.create(host, text, {
-        // Сохранить и закрыть правку — только Ctrl/⌘+S. Enter и Escape
-        // оставляем самому CodeMirror (перенос строки, снятие выделения).
+        // Enter — перенос строки внутри блока; Ctrl/⌘+Enter — новый абзац
+        // (режет блок по каретке, правую часть уводит в новый абзац);
+        // Ctrl/⌘+S — сохранить и закрыть. Escape — отмена.
         onSave: function () { commitInlineEdit(true); },
         onEscape: function () { cancelInlineEdit(); },
         onChange: function (t) {
@@ -1417,7 +1418,9 @@
           var offsets = lineStartsOf(v);
           var from = offsets[start - 1];
           var to = offsets[end - 1] + lines[end - 1].length;
-          editor.value = v.slice(0, from) + t + v.slice(to);
+          var next = v.slice(0, from) + t + v.slice(to);
+          if (next === v) return;
+          editor.value = next;
           var added = t.split('\n').length - (end - start + 1);
           lines = sourceLines();
           end = start + t.split('\n').length - 1;
@@ -1426,6 +1429,11 @@
             block.setAttribute('data-line', mod[0] + '-' + end);
             bumpLines(start, added);
           }
+          // Пока блок правится, автосохранение не запускаем: иначе сервер
+          // сохраняет текст прямо посреди набора и каретка/текст в поле
+          // расходятся с файлом. Сохранение — по Ctrl+S или клику вне.
+          if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+          current.dirty = true;
         }
       });
       inlineEdit = ie;
@@ -2168,6 +2176,10 @@
       // Клик внутри уже редактируемого блока — просто ставит каретку.
       if (inlineEdit && inlineEdit.block === block) return;
       if (sel) return;                 // выделяли текст — не открываем правку
+      // Другой блок: сначала сохраняем текущую правку (без ухода в чтение),
+      // потом открываем этот.
+      if (inlineEdit) commitInlineEdit(false, true);
+      if (appendState) commitAppend(true);
       beginInlineEdit(block, e);
       return;
     }
@@ -2179,20 +2191,19 @@
     if (!last || e.clientY > last.getBoundingClientRect().bottom) beginAppend(e);
   }
 
-  // Клик вне правки: сохранить блок и уйти в чтение. Срабатывает, когда
-  // правка уже открыта (правка на месте или новый абзац), а тап пришёлся
-  // мимо самого редактора. Нажатия на кнопки/меню не считаем «вне»: они
-  // сами разбираются с фокусом.
+  // Клик вне правки: сохранить блок и уйти в чтение. Правка на месте или
+  // новый абзац открыты, а тап пришёлся мимо их редактора. Нажатия на
+  // кнопки/меню не считаем «вне» — у них своя логика. Клик по блоку статьи
+  // тоже не «вне»: там onLiveClick сам закроет текущую правку и откроет
+  // нужный блок, без ухода в чтение.
   function onOutsideClick(e) {
     if (!isLiveEdit()) return;
-    var hasEdit = !!inlineEdit || !!appendState;
-    if (!hasEdit) return;
+    if (!inlineEdit && !appendState) return;
     var t = e.target;
     if (!t || !t.closest) return;
     if (t.closest('.inline-cm') || t.closest('.inline-append')) return;
-    if (t.closest('button, a, input, label, .blocklink, .dlgwrap, .ctxmenu, .outline, .fmtbar, #mode-btn, #read, .markdown')) return;
-    // Тап по другому блоку — там откроется своя правка; сначала закрываем
-    // текущую, чтобы текст не потерялся.
+    if (t.closest('button, a, input, label, .blocklink, .dlgwrap, .ctxmenu, .outline, .fmtbar, #mode-btn')) return;
+    if (t.closest('#read') || t.closest('.markdown')) return;
     if (inlineEdit) commitInlineEdit(true);
     if (appendState) commitAppend();
     if (current.mode === 'edit') showMode('read');
