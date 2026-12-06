@@ -2201,12 +2201,14 @@
     if (!inlineEdit && !appendState) return;
     var t = e.target;
     if (!t || !t.closest) return;
-    if (t.closest('.inline-cm') || t.closest('.inline-append')) return;
-    if (t.closest('button, a, input, label, .blocklink, .dlgwrap, .ctxmenu, .outline, .fmtbar, #mode-btn')) return;
-    if (t.closest('#read') || t.closest('.markdown')) return;
+    // Пока правка открыта, режим не меняем ни при каком тапе — кроме
+    // осознанных кнопок. Иначе на iOS тап по тексту (событие приходит с
+    // другой целью, чем click, или без него) уводит в чтение и закрывает
+    // только что открытую правку. Закрыть можно кнопкой режима, сохранением
+    // по Ctrl+S или Escape.
+    if (t.closest('button, a, input, label, .blocklink, .dlgwrap, .ctxmenu, .outline, .fmtbar, #mode-btn, #read, .markdown, .inline-cm, .inline-append')) return;
     if (inlineEdit) commitInlineEdit(true);
     if (appendState) commitAppend();
-    if (current.mode === 'edit') showMode('read');
   }
 
   function finishLiveEdit() {
