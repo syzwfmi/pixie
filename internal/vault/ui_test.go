@@ -85,6 +85,32 @@ func TestGuestJSKeepsReadOnlyActions(t *testing.T) {
 	}
 }
 
+// Живая правка: при клике по другому блоку текст не должен пропадать.
+// Регрессия на две вещи: commitInlineEdit оставлял блок пустым до отрисовки
+// (а при noRender она не приходила вовсе), и переключение блока открывало
+// редактор в DOM, который тут же заменяла перерисовка.
+func TestLiveEditSwitchKeepsText(t *testing.T) {
+	raw, err := assetsFS.ReadFile("assets/vault.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(raw)
+	if strings.Contains(js, "ie.block.textContent = ''") {
+		t.Fatal("commitInlineEdit снова оставляет блок пустым после фиксации")
+	}
+	for _, want := range []string{
+		"ie.block.textContent = blockSourceText(ie)",
+		"function reopenBlockAfter(",
+		"function reopenCellAfter(",
+		"reopenBlockAfter(commitInlineEdit(true), block, ev)",
+		"reopenBlockAfter(commitAppend(), block, ev)",
+	} {
+		if !strings.Contains(js, want) {
+			t.Errorf("в vault.js нет %q", want)
+		}
+	}
+}
+
 func serverWithIndex(t *testing.T) (any, any, any) {
 	t.Helper()
 	ts, c, dir := startTestServer(t, nil)

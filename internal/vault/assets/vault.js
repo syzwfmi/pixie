@@ -610,7 +610,9 @@
     // Ctrl+S при открытой правке блока: сначала переносим текст блока в
     // #editor.value, иначе сохранится версия без последней правки.
     if (liveState.ta) finishLiveEdit();
-    if (inlineEdit) commitInlineEdit(false, true);
+    // Открытая правка блока (автосохранение, Ctrl+S без фокуса в редакторе):
+    // фиксируем и перерисовываем, иначе блок останется сырым исходником.
+    if (inlineEdit) commitInlineEdit(false);
     if (current.conflict && !force) { setStatus('конфликт версий', 'err'); return Promise.resolve(false); }
     if (current.saving) { saveAgain = true; return Promise.resolve(false); }
     if (!current.dirty && !force) return Promise.resolve(true);
@@ -874,6 +876,58 @@
       if (a >= line && a - line < dist) { dist = a - line; next = b; }
     });
     return hit || next;
+  }
+
+  // Таблица, которая начинается со строки line. После перерисовки узлы новые,
+  // поэтому ячейку ищем заново по номеру строки таблицы, а не по ссылке на td.
+  function tableForLine(line) {
+    if (!noteEl) return null;
+    var hit = null;
+    $$('table[data-line]', noteEl).forEach(function (t) {
+      var r = (t.getAttribute('data-line') || '').split('-');
+      if (r.length !== 2) return;
+      if (Number(r[0]) === line) hit = t;
+    });
+    return hit;
+  }
+
+  // Актуальный исходник блока по границам открытой правки. Нужен, чтобы не
+  // оставлять блок пустым между фиксацией и перерисовкой.
+  function blockSourceText(ie) {
+    var lines = sourceLines();
+    var start = Math.max(1, ie.start);
+    var end = Math.min(lines.length, Math.max(start, ie.end));
+    return lines.slice(start - 1, end).join('\n');
+  }
+
+  // После фиксации предыдущей правки noteEl перерисовывается, и все ссылки на
+  // узлы становятся недействительными. Эти помощники ждут перерисовку и
+  // открывают нужный блок/ячейку заново — по номерам строк, а не по узлам.
+  function reopenBlockAfter(promise, block, ev) {
+    var want = Number((block.getAttribute('data-line') || '0-0').split('-')[0]);
+    var at = ev && ev.clientX != null ? { clientX: ev.clientX, clientY: ev.clientY } : null;
+    promise.then(function () {
+      if (!isLiveEdit()) return;               // режим успели сменить
+      if (inlineEdit || appendState) return;   // уже открыли другую правку
+      var again = want ? blockForLine(want) : null;
+      if (again) beginInlineEdit(again, at);
+    });
+  }
+
+  function reopenCellAfter(promise, table, td, ev) {
+    var pos = cellPos(table, td);
+    if (!pos) return;
+    var row = pos.row, col = pos.col;
+    var line = Number((table.getAttribute('data-line') || '0-0').split('-')[0]);
+    var at = ev && ev.clientX != null ? { clientX: ev.clientX, clientY: ev.clientY } : null;
+    promise.then(function () {
+      if (!isLiveEdit()) return;               // режим успели сменить
+      if (inlineEdit || appendState) return;
+      var t = line ? tableForLine(line) : null;
+      var rows = t ? tableCells(t) : [];
+      var cell = rows[row] ? rows[row][col] : null;
+      if (cell) beginCellEdit(cell, t, at);
+    });
   }
 
   function scrollToLine(line) {
@@ -1368,12 +1422,22 @@
   }
 
   function beginInlineEdit(block, ev) {
-    if (!editor || !block) return;
+    if (!editor || !block || !isLiveEdit()) return;
     if (inlineEdit) {
       if (inlineEdit.block === block) return;
-      commitInlineEdit();
+      // Другой блок. Фиксируем текущий и ждём перерисовку: новый редактор
+      // нельзя открывать в DOM, который вот-вот заменят — он исчезнет вместе
+      // со старым блоком, а сам старый блок останется пустым («текст пропал»).
+      // После отрисовки берём нужный блок заново по номеру строки.
+      reopenBlockAfter(commitInlineEdit(true), block, ev);
+      return;
     }
-    commitAppend(true);
+    if (appendState) {
+      // Так же с недописанным новым абзацем: сначала он должен попасть в
+      // заметку и отрисоваться, иначе набранный текст исчезнет с экрана.
+      reopenBlockAfter(commitAppend(), block, ev);
+      return;
+    }
     var r = (block.getAttribute('data-line') || '').split('-');
     if (r.length !== 2) return;
     var lines = sourceLines();
@@ -1397,6 +1461,10 @@
     block.setAttribute('role', 'textbox');
     block.setAttribute('aria-multiline', 'true');
     block.setAttribute('aria-label', 'текст заметки');
+    // Запланированное автосохранение закрыло бы только что открытую правку
+    // через секунду: save() фиксирует открытый блок. Пока блок правится,
+    // таймер не нужен — текст уходит в файл по Ctrl+S, клику вне или фиксации.
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
     var ie = {
       block: block, start: start, end: end, raw: false, cm: null, host: null,
       plain: text, map: null, endSrc: 0, snapshot: snapshot,
@@ -1477,10 +1545,12 @@
   }
 
   // Куда попал тап: точка → строка/столбец в CodeMirror (через posAtCoords).
+  // После перерисовки точка клика может оказаться уже вне редактора — тогда
+  // просто фокусируем его, иначе блок откроется без каретки и клавиатуры.
   function caretAtClientPoint(ie, x, y) {
-    var pos = ie.cm.view.posAtCoords({ x: x, y: y });
-    if (pos == null) return;
-    ie.cm.view.dispatch({ selection: { anchor: pos } });
+    var pos = null;
+    try { pos = ie.cm.view.posAtCoords({ x: x, y: y }); } catch (e) { pos = null; }
+    if (pos != null) ie.cm.view.dispatch({ selection: { anchor: pos } });
     ie.cm.focus();
   }
 
@@ -1572,9 +1642,10 @@
     if (ie.cm) {
       try { ie.cm.destroy(); } catch (e) { /* уже удалён */ }
       ie.cm = null;
-      // CodeMirror убрал из блока своё содержимое — вернуть видимую пустоту,
-      // её заменит перерисовка.
-      ie.block.textContent = '';
+      // CodeMirror убрал из блока своё содержимое. До перерисовки показываем
+      // актуальный исходник блока: пустой блок выглядел как «текст пропал», а
+      // при noRender её может не быть вовсе.
+      ie.block.textContent = blockSourceText(ie);
     } else {
       ie.block.removeEventListener('input', inlineApplyDiff);
       ie.block.removeEventListener('keydown', onInlineKeydown);
@@ -1590,6 +1661,8 @@
     // без неё в блоке остаётся пустота, и следующий тап попадает в никуда.
     return done.then(function () {
       if (!isLiveEdit()) return;
+      // Пока шло сохранение, могли открыть другую правку — её DOM не трогаем.
+      if (inlineEdit) return;
       return renderLive().then(function () {
         // Восстанавливаем прокрутку по строке (блок заново создан).
         var b = blockForLine(line);
@@ -1721,8 +1794,18 @@
 
   function beginCellEdit(td, table, ev) {
     if (!editor || !td) return;
-    if (inlineEdit) commitInlineEdit(false, true);
-    if (appendState) commitAppend(true);
+    if (inlineEdit) {
+      // Открыта правка блока: фиксируем её и ждём перерисовку. td/table после
+      // неё новые, поэтому ячейку ищем заново по строке таблицы и номеру
+      // строки/столбца.
+      reopenCellAfter(commitInlineEdit(true), table, td, ev);
+      return;
+    }
+    if (appendState) {
+      // Недописанный новый абзац: сначала сохраняем и отрисовываем его.
+      reopenCellAfter(commitAppend(), table, td, ev);
+      return;
+    }
     if (cellEdit && cellEdit.td !== td) commitCell(false);
     var pos = cellPos(table, td);
     if (!pos) return;
@@ -1840,7 +1923,8 @@
     if (!ie) return;
     var changed = editor.value !== ie.snapshot;
     if (changed) markDirty();
-    if (ie.raw && isLiveEdit()) renderLive();
+    // Не затираем правку блока, которую могли открыть, пока ячейка теряла фокус.
+    if (ie.raw && isLiveEdit() && !inlineEdit) renderLive();
     if (saveNow && changed) save(true);
   }
 
@@ -2022,8 +2106,26 @@
 
   function beginAppend(ev) {
     if (!editor) return;
-    if (inlineEdit) commitInlineEdit(false, true);
-    if (appendState) commitAppend();
+    if (inlineEdit) {
+      // Открыта правка блока: фиксируем её и ждём перерисовку, иначе новый
+      // абзац добавят в DOM, который заменят вместе с редактором.
+      var at = ev && ev.clientX != null ? { clientX: ev.clientX, clientY: ev.clientY } : null;
+      commitInlineEdit(true).then(function () {
+        if (inlineEdit || appendState) return;
+        beginAppend(at);
+      });
+      return;
+    }
+    if (appendState) {
+      // Новый абзац уже открыт: сначала сохраняем его и ждём отрисовку, иначе
+      // набранный текст исчезнет с экрана до следующей перерисовки.
+      var at2 = ev && ev.clientX != null ? { clientX: ev.clientX, clientY: ev.clientY } : null;
+      commitAppend().then(function () {
+        if (inlineEdit || appendState) return;
+        beginAppend(at2);
+      });
+      return;
+    }
     var p = document.createElement('p');
     p.className = 'inline-edit inline-append';
     p.setAttribute('role', 'textbox');
@@ -2095,19 +2197,23 @@
   }
 
   function commitAppend(noRender) {
-    if (!appendState) return;
+    if (!appendState) return Promise.resolve();
     var st = appendState;
     var text = appendText();
     var p = st.block;
     appendState = null;
     if (p && p.parentNode) p.parentNode.removeChild(p);
     text = text.replace(/^\s+|\s+$/g, '');
-    if (!text) return;
+    if (!text) return Promise.resolve();
     var base = editor.value.replace(/\s*$/, '');
     editor.value = (base ? base + '\n\n' : '') + text + '\n';
     markDirty();
-    save(true).then(function () {
-      if (!noRender && isLiveEdit()) renderLive();
+    return save(true).then(function () {
+      // Не затираем только что открытую правку блока или ячейки: их узлы
+      // живут в том же DOM, который заменила бы перерисовка.
+      if (!noRender && isLiveEdit() && !inlineEdit && !cellEdit && !appendState) {
+        return renderLive();
+      }
     });
   }
 
@@ -2121,7 +2227,17 @@
   document.addEventListener('pointerdown', function (e) {
     if (!appendState) return;
     var t = e.target;
-    if (t && t.closest && t.closest('.inline-append')) return;
+    if (!t || !t.closest) { commitAppend(); return; }
+    if (t.closest('.inline-append')) return;
+    // В статье фиксацию и перерисовку делает onLiveClick: блок, ссылка,
+    // ячейка и пустое место внизу сами сохранят абзац и дождутся нового DOM,
+    // иначе набранный текст исчезнет с экрана до следующей отрисовки.
+    // Исключение — кнопки/чекбоксы (у них своя логика) и ссылка с Ctrl/⌘
+    // (уводит со страницы): их фиксируем сразу.
+    if (noteEl && noteEl.contains(t) && !t.closest('button, input, label, .blocklink')) {
+      var link = t.closest('a[href]');
+      if (!link || !(e.metaKey || e.ctrlKey)) return;
+    }
     commitAppend();
   }, true);
 
@@ -2176,10 +2292,9 @@
       // Клик внутри уже редактируемого блока — просто ставит каретку.
       if (inlineEdit && inlineEdit.block === block) return;
       if (sel) return;                 // выделяли текст — не открываем правку
-      // Другой блок: сначала сохраняем текущую правку (без ухода в чтение),
-      // потом открываем этот.
-      if (inlineEdit) commitInlineEdit(false, true);
-      if (appendState) commitAppend(true);
+      // Другой блок: beginInlineEdit сам зафиксирует текущую правку и после
+      // перерисовки откроет этот блок. Здесь заранее не фиксируем — иначе в
+      // старом блоке останется пустота до следующей отрисовки.
       beginInlineEdit(block, e);
       return;
     }
