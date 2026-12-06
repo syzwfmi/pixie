@@ -109,6 +109,11 @@ func TestLiveEditSwitchKeepsText(t *testing.T) {
 			t.Errorf("в vault.js нет %q", want)
 		}
 	}
+	// Автосохранение (saveTimer → save()) не должно закрывать только что
+	// открытую правку блока: иначе редактор исчезает через секунду.
+	if strings.Contains(js, "if (inlineEdit) commitInlineEdit(false);") {
+		t.Error("save() снова закрывает открытую правку блока")
+	}
 }
 
 func serverWithIndex(t *testing.T) (any, any, any) {
