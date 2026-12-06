@@ -2249,7 +2249,9 @@
   // Двойной клик/тап по блоку — открыть правку сразу со второй попытки.
   // Обработчик висит на статье: CodeMirror кладёт свой обработчик на свой
   // контент, и нам нужно поймать событие до входа в редактор.
-  noteEl.addEventListener('dblclick', function (e) {
+  // vault.js подключается и на страницах без заметки (список файлов), там
+  // #read нет — без проверки весь остальной init падал бы с исключением.
+  if (noteEl) noteEl.addEventListener('dblclick', function (e) {
     if (!isLiveEdit()) return;
     var b = e.target && e.target.closest ? e.target.closest('[data-line]') : null;
     if (!b || b.tagName === 'TABLE') return;
