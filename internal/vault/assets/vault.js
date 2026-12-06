@@ -895,7 +895,12 @@
 
   // Актуальный исходник блока по границам открытой правки. Нужен, чтобы не
   // оставлять блок пустым между фиксацией и перерисовкой.
+  // Текст блока до перерисовки: актуальный исходник строк блока. Пустой
+  // текст оставлять нельзя — блок выглядит пропавшим. Для CodeMirror берём
+  // его текст, для старого пути — видимые строки блока.
   function blockSourceText(ie) {
+    if (ie && ie.cm && typeof ie.cm.getText === 'function') return ie.cm.getText();
+    if (!ie) return '';
     var lines = sourceLines();
     var start = Math.max(1, ie.start);
     var end = Math.min(lines.length, Math.max(start, ie.end));
@@ -1695,7 +1700,10 @@
     ie.block.innerHTML = ie.originalHTML;
     var blk = ie.block;
     var m = (blk.getAttribute('data-line') || '').split('-');
-    if (m.length === 2) bumpLines(Number(m[0]) - 1, Number(m[1]) - Number(m[0]) + 1 - (ie.end - ie.start + 1));
+    if (m.length === 2) {
+      var delta = Number(m[1]) - Number(m[0]) + 1 - (ie.end - ie.start + 1);
+      if (delta) bumpLines(Number(m[0]) - 1, delta);
+    }
     if (isLiveEdit()) renderLive().then(function () { keepBlockTop(ie.start, ie.top); });
   }
 
