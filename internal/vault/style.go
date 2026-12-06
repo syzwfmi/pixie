@@ -620,6 +620,39 @@ textarea.editor:focus{border-color:var(--accent)}
    из чтения. */
 .markdown.live .inline-raw{white-space:pre-wrap;background:none;border:0;padding:0;margin:2px 0}
 .markdown.live .inline-raw br{display:none}
+/* Сырой вид списка/цитаты: строки исходника, каждая с новой строки,
+   шрифт чтения (у блока кода — моноширинный, как в чтении). */
+.markdown.live .inline-raw [data-raw]{white-space:pre-wrap}
+.markdown.live .inline-raw.inline-code [data-raw]{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+/* Правка на месте (CodeMirror 6, assets/cm-vault.js): markdown — исходник,
+   поэтому правка байт-в-байт. Разметка убывает у строк без каретки; у
+   строки с кареткой (.cm-caret-line) она видна исходным текстом — это тег.
+   Глубина .cm-hidden-N — ранг: всё невидимое внутри строки каретки снова
+   видно, поэтому «#» в «### » на строке каретки остаётся спрятанным. */
+.markdown.live .inline-cm .cm-editor{background:none}
+.markdown.live .inline-cm .cm-hidden-1{display:none}
+.markdown.live .inline-cm .cm-caret-line .cm-hidden-2{display:inline;opacity:.55}
+.markdown.live .inline-cm .cm-caret-line .cm-hidden-3{display:inline;opacity:.55}
+.markdown.live .inline-cm .cm-caret-line .cm-hidden-4{display:inline;opacity:.55}
+.markdown.live .inline-cm .cm-caret-line .cm-hidden-5{display:inline;opacity:.55}
+.markdown.live .inline-cm .cm-caret-line .cm-hidden-6,
+.markdown.live .inline-cm .cm-caret-line .cm-hidden-7,
+.markdown.live .inline-cm .cm-caret-line .cm-hidden-8{display:inline;opacity:.55}
+.markdown.live .inline-cm .cm-strong{font-weight:700}
+.markdown.live .inline-cm .cm-em{font-style:italic}
+.markdown.live .inline-cm .cm-strike{text-decoration:line-through}
+.markdown.live .inline-cm .cm-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em}
+.markdown.live .inline-cm .cm-link{color:var(--accent);text-decoration:none}
+.markdown.live .inline-cm .cm-comment{opacity:.55}
+.markdown.live .inline-cm .cm-codeblock{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+/* Строка с кареткой: жирный/курсив тоже показываются тегами — читаем ровно
+   то, что в файле. */
+.markdown.live .inline-cm .cm-caret-line .cm-strong,
+.markdown.live .inline-cm .cm-caret-line .cm-em,
+.markdown.live .inline-cm .cm-caret-line .cm-strike,
+.markdown.live .inline-cm .cm-caret-line .cm-link{font-weight:inherit;font-style:normal;text-decoration:none;color:inherit}
+/* iOS Safari зумит страницу, если шрифт поля меньше 16px. */
+@media (max-width:820px){.markdown.live .inline-cm .cm-content{font-size:16px;line-height:1.5}}
 /* Пустой новый абзац: без текста у него нет высоты, а каретка должна быть
    видна и попадаема. */
 .markdown.live .inline-append{min-height:1.6em;margin:0;padding:0}

@@ -1223,6 +1223,9 @@
     return { plain: plain, map: map, endSrc: lastAbs + src[src.length - 1].length };
   }
 
+  // Смещение источника по карте блока. Оставлено для форматбара и ячеек
+  // таблиц (у них своя карта); правка на месте теперь в CodeMirror и эти
+  // функции не вызывает.
   function mapSrcAt(ie, idx) {
     if (idx < 0) return ie.map.length ? ie.map[0] : ie.endSrc;
     if (idx < ie.map.length) return ie.map[idx];
@@ -1377,57 +1380,66 @@
     var start = Math.max(1, Number(r[0]));
     var end = Math.min(lines.length, Math.max(start, Number(r[1])));
     if (start > lines.length) return;
-    var raw = inlineUnsupported(block);
-    var map = raw ? null : buildInlineMap(block, start, end);
-    if (!map) raw = true;
+    if (block.tagName === 'TABLE') return;
     var snapshot = editor.value;
     var originalHTML = block.innerHTML;
     var top = block.getBoundingClientRect().top;
+    var text = lines.slice(start - 1, end).join('\n');
 
+    // Правка на месте — редактор CodeMirror на строках блока (cm-vault.js).
+    // Он работает с исходником: теги скрыты, кроме строки с кареткой; правка
+    // байт-в-байт по построению. Если бандла нет (старый кэш) — остаётся
+    // прежний сырой вид шрифтом чтения.
     block.classList.add('inline-edit');
     block.setAttribute('role', 'textbox');
     block.setAttribute('aria-multiline', 'true');
     block.setAttribute('aria-label', 'текст заметки');
-    try { block.contentEditable = 'plaintext-only'; } catch (e) { block.contentEditable = 'true'; }
-    if (raw) {
-      block.classList.add('inline-raw');
-      block.textContent = '';
-      var rawEl = document.createElement('span');
-      rawEl.textContent = lines.slice(start - 1, end).join('\n');
-      block.appendChild(rawEl);
-    }
-
-    inlineEdit = {
-      block: block, start: start, end: end, raw: raw,
-      plain: raw ? lines.slice(start - 1, end).join('\n') : map.plain,
-      map: raw ? null : map.map,
-      endSrc: raw ? 0 : map.endSrc,
-      snapshot: snapshot, originalHTML: originalHTML, top: top
+    var ie = {
+      block: block, start: start, end: end, raw: false, cm: null, host: null,
+      plain: text, map: null, endSrc: 0, snapshot: snapshot,
+      originalHTML: originalHTML, top: top
     };
-    if (raw) rebuildRawMap();
-
-    block.addEventListener('input', inlineApplyDiff);
-    block.addEventListener('keydown', onInlineKeydown);
-    block.addEventListener('blur', function () {
-      setTimeout(function () {
-        if (!inlineEdit || inlineEdit.block !== block) return;
-        if (document.activeElement === block) return;
-        commitInlineEdit();
-      }, 0);
-    });
-    block.addEventListener('paste', function (e) {
-      if (!inlineEdit || inlineEdit.raw) return;
-      var t = e.clipboardData && e.clipboardData.getData('text/plain');
-      if (t == null) return;
-      e.preventDefault();
-      document.execCommand('insertText', false, t.replace(/\r\n?/g, '\n'));
-    });
-    block.addEventListener('beforeinput', function (e) {
-      if (!inlineEdit) return;
-      if (e.inputType === 'formatBold' || e.inputType === 'formatItalic') e.preventDefault();
-    });
-
-    if (ev && ev.clientX != null) setCaretAtPoint(ev.clientX, ev.clientY);    else {
+    if (window.VaultCM) {
+      block.textContent = '';
+      var host = el('div', { class: 'inline-cm' });
+      block.appendChild(host);
+      ie.host = host;
+      ie.cm = window.VaultCM.create(host, text, {
+        onSave: function () { commitInlineEdit(true); },
+        onEscape: function () { cancelInlineEdit(); },
+        onChange: function (t) {
+          var v = editor.value;
+          var offsets = lineStartsOf(v);
+          var from = offsets[start - 1];
+          var to = offsets[end - 1] + lines[end - 1].length;
+          editor.value = v.slice(0, from) + t + v.slice(to);
+          var added = t.split('\n').length - (end - start + 1);
+          lines = sourceLines();
+          end = start + t.split('\n').length - 1;
+          if (added) {
+            var mod = block.getAttribute('data-line').split('-');
+            block.setAttribute('data-line', mod[0] + '-' + end);
+            bumpLines(start, added);
+          }
+        }
+      });
+      inlineEdit = ie;
+      if (ev && ev.clientX != null) {
+        try { caretAtClientPoint(ie, ev.clientX, ev.clientY); } catch (e1) { /* найдут Enter */ }
+      }
+      return;
+    }
+    ie.raw = true;
+    block.classList.add('inline-raw');
+    block.classList.toggle('inline-code', block.tagName === 'PRE');
+    block.textContent = '';
+    var rawEl = document.createElement('div');
+    rawEl.setAttribute('data-raw', '1');
+    rawEl.textContent = text;
+    block.appendChild(rawEl);
+    inlineEdit = ie;
+    if (ev && ev.clientX != null) setCaretAtPoint(ev.clientX, ev.clientY);
+    else {
       var rng = document.createRange();
       rng.selectNodeContents(block);
       rng.collapse(true);
@@ -1436,6 +1448,27 @@
     }
     block.focus();
     if (ev && ev.clientX != null) setTimeout(function () { try { setCaretAtPoint(ev.clientX, ev.clientY); } catch (e2) { /* старые Safari */ } }, 0);
+  }
+
+  // Сдвиг data-line у блоков ниже правки: вставка/удаление строк в блоке
+  // сдвигает диапазоны следующих блоков, иначе тап откроет не тот текст.
+  function bumpLines(afterLine, added) {
+    if (!added || !noteEl) return;
+    $$('[data-line]', noteEl).forEach(function (b) {
+      var r = (b.getAttribute('data-line') || '').split('-');
+      if (r.length !== 2) return;
+      var a = Number(r[0]), z = Number(r[1]);
+      if (a <= afterLine) return;
+      b.setAttribute('data-line', (a + added) + '-' + (z + added));
+    });
+  }
+
+  // Куда попал тап: точка → строка/столбец в CodeMirror (через posAtCoords).
+  function caretAtClientPoint(ie, x, y) {
+    var pos = ie.cm.view.posAtCoords({ x: x, y: y });
+    if (pos == null) return;
+    ie.cm.view.dispatch({ selection: { anchor: pos } });
+    ie.cm.focus();
   }
 
   function rebuildRawMap() {
@@ -1522,12 +1555,17 @@
     var ie = inlineEdit;
     if (!ie) return;
     inlineEdit = null;
-    ie.block.removeEventListener('input', inlineApplyDiff);
-    ie.block.removeEventListener('keydown', onInlineKeydown);
-    ie.block.removeAttribute('contenteditable');
+    if (ie.cm) {
+      try { ie.cm.destroy(); } catch (e) { /* уже удалён */ }
+      ie.cm = null;
+    } else {
+      ie.block.removeEventListener('input', inlineApplyDiff);
+      ie.block.removeEventListener('keydown', onInlineKeydown);
+      ie.block.removeAttribute('contenteditable');
+    }
     ie.block.removeAttribute('role');
     ie.block.removeAttribute('aria-multiline');
-    ie.block.classList.remove('inline-edit', 'inline-raw');
+    ie.block.classList.remove('inline-edit', 'inline-raw', 'inline-code');
     markDirty();
     var done = saveNow ? save(true) : Promise.resolve();
     if (noRender) return done;
@@ -1542,11 +1580,19 @@
     if (!ie) return;
     inlineEdit = null;
     editor.value = ie.snapshot;
-    ie.block.removeAttribute('contenteditable');
+    if (ie.cm) {
+      try { ie.cm.destroy(); } catch (e) { /* уже удалён */ }
+      ie.cm = null;
+    } else {
+      ie.block.removeAttribute('contenteditable');
+    }
     ie.block.removeAttribute('role');
     ie.block.removeAttribute('aria-multiline');
-    ie.block.classList.remove('inline-edit', 'inline-raw');
+    ie.block.classList.remove('inline-edit', 'inline-raw', 'inline-code');
     ie.block.innerHTML = ie.originalHTML;
+    var blk = ie.block;
+    var m = (blk.getAttribute('data-line') || '').split('-');
+    if (m.length === 2) bumpLines(Number(m[0]) - 1, Number(m[1]) - Number(m[0]) + 1 - (ie.end - ie.start + 1));
     if (isLiveEdit()) renderLive().then(function () { keepBlockTop(ie.start, ie.top); });
   }
 
@@ -2997,7 +3043,14 @@
       // Решение владельца: кнопка слева, перед началом блока. insertBefore
       // ставит её первым потомком, а left:-30px уводит в левое поле — текст
       // блока не сдвигается.
-      h.insertBefore(btn, h.firstChild);
+      // Кнопка кладётся перед первым настоящим символом первой строки:
+      // у списка и цитаты — внутрь первого пункта, иначе «⧉» окажется
+      // отдельной строкой перед маркером.
+      if (/^(UL|OL|BLOCKQUOTE)$/.test(h.tagName) && h.firstElementChild) {
+        h.firstElementChild.insertBefore(btn, h.firstElementChild.firstChild);
+      } else {
+        h.insertBefore(btn, h.firstChild);
+      }
     });
   }
 
