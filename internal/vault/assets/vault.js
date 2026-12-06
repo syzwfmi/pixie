@@ -1405,6 +1405,8 @@
       block.appendChild(host);
       ie.host = host;
       ie.cm = window.VaultCM.create(host, text, {
+        // Сохранить и закрыть правку — только Ctrl/⌘+S. Enter и Escape
+        // оставляем самому CodeMirror (перенос строки, снятие выделения).
         onSave: function () { commitInlineEdit(true); },
         onEscape: function () { cancelInlineEdit(); },
         onChange: function (t) {
@@ -1425,7 +1427,7 @@
       });
       inlineEdit = ie;
       if (ev && ev.clientX != null) {
-        try { caretAtClientPoint(ie, ev.clientX, ev.clientY); } catch (e1) { /* найдут Enter */ }
+        try { caretAtClientPoint(ie, ev.clientX, ev.clientY); } catch (e1) { /* каретка в начале */ }
       }
       return;
     }
@@ -1555,9 +1557,13 @@
     var ie = inlineEdit;
     if (!ie) return;
     inlineEdit = null;
+    var line = ie.start;
     if (ie.cm) {
       try { ie.cm.destroy(); } catch (e) { /* уже удалён */ }
       ie.cm = null;
+      // CodeMirror убрал из блока своё содержимое — вернуть видимую пустоту,
+      // её заменит перерисовка.
+      ie.block.textContent = '';
     } else {
       ie.block.removeEventListener('input', inlineApplyDiff);
       ie.block.removeEventListener('keydown', onInlineKeydown);
@@ -1569,10 +1575,21 @@
     markDirty();
     var done = saveNow ? save(true) : Promise.resolve();
     if (noRender) return done;
-    done.then(function () {
-      if (isLiveEdit()) renderLive().then(function () { keepBlockTop(ie.start, ie.top); });
+    // После сохранения приходит новый mod и, главное, новая отрисовка:
+    // без неё в блоке остаётся пустота, и следующий тап попадает в никуда.
+    return done.then(function () {
+      if (!isLiveEdit()) return;
+      return renderLive().then(function () {
+        // Восстанавливаем прокрутку по строке (блок заново создан).
+        var b = blockForLine(line);
+        if (b && ie.top != null) {
+          var d = b.getBoundingClientRect().top - ie.top;
+          var m = $('main');
+          if (m && m.scrollHeight > m.clientHeight + 1) m.scrollTop = Math.max(0, m.scrollTop + d);
+          else window.scrollTo(0, Math.max(0, (window.scrollY || 0) + d));
+        }
+      });
     });
-    return done;
   }
 
   function cancelInlineEdit() {
@@ -2145,6 +2162,25 @@
     });
     var last = all[all.length - 1];
     if (!last || e.clientY > last.getBoundingClientRect().bottom) beginAppend(e);
+  }
+
+  // Клик вне правки: сохранить блок и уйти в чтение. Срабатывает, когда
+  // правка уже открыта (правка на месте или новый абзац), а тап пришёлся
+  // мимо самого редактора. Нажатия на кнопки/меню не считаем «вне»: они
+  // сами разбираются с фокусом.
+  function onOutsideClick(e) {
+    if (!isLiveEdit()) return;
+    var hasEdit = !!inlineEdit || !!appendState;
+    if (!hasEdit) return;
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('.inline-cm') || t.closest('.inline-append')) return;
+    if (t.closest('button, a, input, label, .blocklink, .dlgwrap, .ctxmenu, .outline, .fmtbar, #mode-btn, #read, .markdown')) return;
+    // Тап по другому блоку — там откроется своя правка; сначала закрываем
+    // текущую, чтобы текст не потерялся.
+    if (inlineEdit) commitInlineEdit(true);
+    if (appendState) commitAppend();
+    if (current.mode === 'edit') showMode('read');
   }
 
   function finishLiveEdit() {
@@ -3899,7 +3935,8 @@
     KeyO: { label: 'Быстрый переход', run: quickSwitcher },
     KeyP: { label: 'Палитра команд', run: commandPalette },
     ShiftKeyF: { label: 'Поиск по хранилищу', run: searchDialog },
-    KeyS: { label: 'Сохранить', write: true, note: true, run: function () { save(true); } },
+    // KeyS обрабатывается отдельно в общем обработчике: в правке блока это
+    // «сохранить и закрыть», иначе — save(true).
     KeyE: { label: 'Чтение/правка', write: true, note: true, run: function () { showMode(current.mode === 'edit' ? 'read' : 'edit'); } },
     KeyB: { label: 'Жирный', write: true, note: true, edit: true, run: function () { fmt('b'); } },
     KeyI: { label: 'Курсив', write: true, note: true, edit: true, run: function () { fmt('i'); } },
@@ -3977,6 +4014,19 @@
     if (!entry) return;
     if (entry.write && !caps.write) { e.preventDefault(); toast('Только чтение', 'err'); return; }
     if (entry.note && !shell) return;
+    // Ctrl/⌘+S в правке блока: сохранить блок и вернуться в чтение.
+    // CodeMirror свою привязку отправляет через onSave; здесь — страховка
+    // на случай, когда фокус ушёл из редактора.
+    if (code === 'KeyS' && !e.shiftKey && inlineEdit && current.mode === 'edit') {
+      e.preventDefault();
+      commitInlineEdit(true);
+      return;
+    }
+    if (code === 'KeyS' && !e.shiftKey) {
+      e.preventDefault();
+      save(true);
+      return;
+    }
     if (entry.edit && (!canEdit() || current.mode !== 'edit')) {
       if (!canEdit()) { e.preventDefault(); toast('Только чтение', 'err'); return; }
     }
@@ -4100,6 +4150,8 @@
           }
           finishLiveEdit();
         }, true);
+        // Клик мимо правки (CodeMirror): сохранить и уйти в чтение.
+        document.addEventListener('click', onOutsideClick);
         initFormatBar();
         var params = new URLSearchParams(location.search);
         if (params.get('edit') === '1') ready = Promise.resolve(showMode('edit', true));
