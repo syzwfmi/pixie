@@ -583,17 +583,23 @@ input.rename{width:100%;font:inherit;color:var(--text);background:var(--card2);
   transition:opacity .25s ease;white-space:nowrap}
 .status.gone{opacity:0}
 .status.err{color:var(--danger);opacity:.75}
-/* Режим — одна прозрачная надпись внизу экрана. Показывает, что сделает
-   следующий клик: «редактировать» → «исходник» → «чтение». */
+/* Режим — одна надпись внизу экрана. Показывает, что сделает следующий
+   клик: «редактировать» → «исходник» → «чтение». Раньше была почти
+   прозрачной и её не замечали; теперь — читаемая пилюля на фоне страницы
+   (цвета из темы, без color-mix). */
 .mode-fab{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));
-  transform:translateX(-50%);z-index:30;border:0;background:none;padding:6px 10px;
-  min-height:30px;color:var(--muted);opacity:.45;font:inherit;font-size:13px;cursor:pointer;
-  border-radius:8px;transition:opacity .15s ease}
-.mode-fab:hover,.mode-fab:focus-visible{opacity:1;background:none}
+  transform:translateX(-50%);z-index:30;border:1px solid var(--line);
+  background:var(--card);padding:6px 14px;
+  min-height:34px;color:var(--text);opacity:.92;font:inherit;font-size:13px;cursor:pointer;
+  border-radius:999px;box-shadow:0 2px 10px rgba(0,0,0,.35);
+  transition:opacity .15s ease,border-color .15s ease,background-color .15s ease}
+.mode-fab:hover,.mode-fab:focus-visible{opacity:1;border-color:var(--accent);color:var(--accent)}
+.mode-fab:active{opacity:.85}
 /* Экранная клавиатура на iOS: пока фокус в тексте, надпись может оказаться
    поверх набираемого — прячем её, пока текст в фокусе (см. JS). */
 .mode-fab.hidden-for-kb{display:none}
-@media (hover:none){.mode-fab{opacity:.55}}
+@media (hover:none){.mode-fab{opacity:1}}
+@media (prefers-reduced-motion: reduce){.mode-fab{transition:none}}
 .fmtbar{display:flex;gap:4px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line);
   position:sticky;top:0;z-index:20;
   background:color-mix(in srgb,var(--bg) 92%,transparent);

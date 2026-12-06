@@ -1390,7 +1390,10 @@
     // Он работает с исходником: теги скрыты, кроме строки с кареткой; правка
     // байт-в-байт по построению. Если бандла нет (старый кэш) — остаётся
     // прежний сырой вид шрифтом чтения.
+    // Двойной клик по ещё не редактируемому блоку: сразу в правку с кареткой
+    // в месте клика (CodeMirror сам разберётся с точкой).
     block.classList.add('inline-edit');
+    block.classList.add('inline-editing');
     block.setAttribute('role', 'textbox');
     block.setAttribute('aria-multiline', 'true');
     block.setAttribute('aria-label', 'текст заметки');
@@ -1571,7 +1574,7 @@
     }
     ie.block.removeAttribute('role');
     ie.block.removeAttribute('aria-multiline');
-    ie.block.classList.remove('inline-edit', 'inline-raw', 'inline-code');
+    ie.block.classList.remove('inline-edit', 'inline-raw', 'inline-code', 'inline-editing');
     markDirty();
     var done = saveNow ? save(true) : Promise.resolve();
     if (noRender) return done;
@@ -1605,7 +1608,7 @@
     }
     ie.block.removeAttribute('role');
     ie.block.removeAttribute('aria-multiline');
-    ie.block.classList.remove('inline-edit', 'inline-raw', 'inline-code');
+    ie.block.classList.remove('inline-edit', 'inline-raw', 'inline-code', 'inline-editing');
     ie.block.innerHTML = ie.originalHTML;
     var blk = ie.block;
     var m = (blk.getAttribute('data-line') || '').split('-');
@@ -2118,6 +2121,18 @@
     var done = closeLiveEditor(true);
     if (done.block) scrollPageBelowBar(done.block);
   }
+
+  // Двойной клик/тап по блоку — открыть правку сразу со второй попытки.
+  // Обработчик висит на статье: CodeMirror кладёт свой обработчик на свой
+  // контент, и нам нужно поймать событие до входа в редактор.
+  noteEl.addEventListener('dblclick', function (e) {
+    if (!isLiveEdit()) return;
+    var b = e.target && e.target.closest ? e.target.closest('[data-line]') : null;
+    if (!b || b.tagName === 'TABLE') return;
+    if (b.querySelector('.cm-editor')) return;   // уже в правке
+    e.preventDefault();
+    beginInlineEdit(b, { clientX: e.clientX, clientY: e.clientY, preventDefault: function () {} });
+  });
 
   // Тап по блоку в живой правке. Ссылки, чекбоксы и кнопки не перехватываем —
   // они должны работать как в чтении.
@@ -3365,7 +3380,7 @@
     ie.block.removeAttribute('contenteditable');
     ie.block.removeAttribute('role');
     ie.block.removeAttribute('aria-multiline');
-    ie.block.classList.remove('inline-edit', 'inline-raw');
+    ie.block.classList.remove('inline-edit', 'inline-raw', 'inline-editing');
   }
 
   // Выделение в правке на месте → индексы видимого текста и смещения в
