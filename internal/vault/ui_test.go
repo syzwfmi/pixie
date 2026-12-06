@@ -32,8 +32,10 @@ func TestNotePageHasSingleScreenUI(t *testing.T) {
 			t.Errorf("нет %s в странице заметки", want)
 		}
 	}
-	if strings.Contains(body, `id="save-btn"`) {
-		t.Error("кнопка «сохранить» вернулась: сохранение автоматическое и по Ctrl+S")
+	// Явная кнопка «сохранить» в правке: решение владельца 07.12.2026 —
+	// сохраняет и переводит в чтение. Автосохранение при этом остаётся.
+	if !strings.Contains(body, `id="save-btn"`) {
+		t.Error("нет кнопки «сохранить» в шаблоне заметки")
 	}
 	// Блочные ссылки: в статье должны быть data-line хотя бы у абзацев.
 	if !strings.Contains(body, `data-line=`) {

@@ -479,8 +479,13 @@ const vaultTemplates = `{{define "head"}}<!doctype html>
 </div>
 <span class="status{{if .CanWrite}} ok{{else}} readonly{{end}}" id="status" role="status" aria-live="polite" hidden>{{if .CanWrite}}сохранено{{else}}только чтение{{end}}</span>
 {{if .CanWrite}}
+<button class="mode-fab mode-save" type="button" id="save-btn" aria-label="сохранить" title="сохранить (Ctrl+S)" hidden>сохранить</button>
 <button class="mode-fab" type="button" id="mode-btn" aria-label="редактировать" title="редактировать">редактировать</button>
 <div class="fmtbar" id="fmtbar" hidden aria-label="форматирование">
+  <button class="btn icon fmt-toggle" type="button" title="предпросмотр или исходник" aria-label="предпросмотр или исходник" id="fmt-source">исходник</button>
+  <span class="fmt-sep" aria-hidden="true"></span>
+  <button class="btn icon fmt-toggle" type="button" title="документ целиком" aria-label="документ целиком" id="fmt-whole">документ</button>
+  <span class="fmt-sep" aria-hidden="true"></span>
   <button class="btn icon" type="button" data-fmt="b" title="жирный (Ctrl+B)" aria-label="жирный"><b>B</b></button>
   <button class="btn icon" type="button" data-fmt="i" title="курсив (Ctrl+I)" aria-label="курсив"><i>I</i></button>
   <button class="btn icon" type="button" data-fmt="s" title="зачёркнутый" aria-label="зачёркнутый"><s>S</s></button>

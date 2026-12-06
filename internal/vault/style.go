@@ -600,6 +600,14 @@ input.rename{width:100%;font:inherit;color:var(--text);background:var(--card2);
 .mode-fab.hidden-for-kb{display:none}
 @media (hover:none){.mode-fab{opacity:1}}
 @media (prefers-reduced-motion: reduce){.mode-fab{transition:none}}
+/* «Сохранить» — рядом с кнопкой режима, акцентная, видна только в правке. */
+.mode-save{left:calc(50% + 84px);transform:none;background:var(--accent);color:var(--bg);
+  border-color:var(--accent);font-weight:600}
+.mode-save:hover,.mode-save:focus-visible{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+/* «исходник / предпросмотр» в тулбаре: подпись, не иконка. */
+.fmtbar .fmt-toggle{padding:0 10px;font-size:12px;white-space:nowrap}
+.fmtbar .fmt-toggle.on{color:var(--accent);border-color:var(--accent)}
+.fmt-sep{width:1px;align-self:stretch;background:var(--line);margin:2px 4px}
 /* Документ целиком: один CodeMirror вместо отрендеренных блоков. Ширина и
    отступы — как у статьи, чтобы при переключении не прыгала колонка. */
 .whole-cm{padding:1.2em 0 30vh}

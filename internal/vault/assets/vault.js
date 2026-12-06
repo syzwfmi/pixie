@@ -558,15 +558,16 @@
       if (rerendered) rerendered.then(renderOutline).catch(function () { /* сеть */ });
       else renderOutline();
     }
-    // Одна прозрачная надпись внизу: что сделает следующий клик.
+    // Кнопка внизу: в чтении — «редактировать», в правке — «чтение»
+    // (вернуться к отрендеренному виду). «Исходник» теперь в тулбаре.
     var mb = $('#mode-btn');
     if (mb) {
       mb.hidden = !caps.write;
-      var label = mode !== 'edit' ? 'редактировать' : (current.source ? 'чтение' : 'исходник');
+      var label = mode !== 'edit' ? 'редактировать' : 'чтение';
       mb.textContent = label;
       mb.title = label;
       mb.setAttribute('aria-label', label);
-      mb.setAttribute('data-mode', mode !== 'edit' ? 'read' : (current.source ? 'source' : 'edit'));
+      mb.setAttribute('data-mode', mode !== 'edit' ? 'read' : 'edit');
       // Пока документ целиком открыт, кнопка ведёт обратно к блокам.
       if (wholeOpen()) {
         mb.textContent = 'к тексту';
@@ -574,6 +575,20 @@
         mb.setAttribute('aria-label', 'к тексту');
         mb.setAttribute('data-mode', 'whole');
       }
+    }
+    // «Сохранить» видна только в правке: сохраняет и уходит в чтение.
+    var sb = $('#save-btn');
+    if (sb) sb.hidden = !caps.write || mode !== 'edit';
+    // Переключатель в тулбаре: «предпросмотр» в исходнике и «исходник» в
+    // правке — всегда прямо отражает, что покажет клик.
+    var srcBtn = $('#fmt-source');
+    if (srcBtn) {
+      var sl = current.source ? 'предпросмотр' : 'исходник';
+      srcBtn.textContent = sl;
+      srcBtn.title = sl;
+      srcBtn.setAttribute('aria-label', sl);
+      srcBtn.setAttribute('aria-pressed', current.source ? 'true' : 'false');
+      srcBtn.classList.toggle('on', !!current.source);
     }
     try {
       // Хеш (#L51, #^block, #заголовок) сохраняем: иначе переключение
@@ -590,20 +605,10 @@
   function cycleMode() {
     if (!canEdit()) return;
     if (wholeOpen()) { closeWholeEditor(true); return; }
+    // Один цикл: чтение → правка на месте → чтение. «Исходник» — в тулбаре,
+    // «сохранить» — отдельной кнопкой, поэтому третьего шага здесь нет.
     if (current.mode !== 'edit') {
       current.source = false;
-      saveSourceFlag();
-      return showMode('edit');
-    }
-    // В правке на месте кнопка ведёт в «документ целиком». Если редактор
-    // целиком уже открыт (двойное нажатие), ничего не делаем.
-    if (!current.source && window.VaultCMWhole) {
-      if (wholeOpen()) return;
-      if (openWholeEditor()) return;
-    }
-    if (!current.source) {
-      if (liveState.ta) finishLiveEdit();
-      current.source = true;
       saveSourceFlag();
       return showMode('edit');
     }
@@ -637,6 +642,8 @@
     host.setAttribute('aria-label', 'текст заметки');
     noteEl.style.display = 'none';
     noteEl.parentNode.insertBefore(host, noteEl.nextSibling);
+    var bar = $('#fmtbar');
+    if (bar) bar.hidden = true;
     var w = { host: host, cm: null, text: editor.value };
     w.cm = window.VaultCMWhole.create(host, editor.value, {
       onChange: function (t) {
@@ -2421,7 +2428,7 @@
     // другой целью, чем click, или без него) уводит в чтение и закрывает
     // только что открытую правку. Закрыть можно кнопкой режима, сохранением
     // по Ctrl+S или Escape.
-    if (t.closest('button, a, input, label, .blocklink, .dlgwrap, .ctxmenu, .outline, .fmtbar, #mode-btn, #read, .markdown, .inline-cm, .inline-append')) return;
+    if (t.closest('button, a, input, label, .blocklink, .dlgwrap, .ctxmenu, .outline, .fmtbar, #mode-btn, #save-btn, #read, .markdown, .inline-cm, .inline-append')) return;
     if (inlineEdit) commitInlineEdit(true);
     if (appendState) commitAppend();
   }
@@ -3804,7 +3811,27 @@
     var bar = $('#fmtbar');
     if (!bar || !editor) return;
     bar.addEventListener('mousedown', function (e) { e.preventDefault(); });
-    bar.addEventListener('click', function (e) {
+    // Переключатель «предпросмотр / исходник»: в правке на месте показывает
+    // textarea с markdown и обратно. Состояние — current.source.
+    var srcBtn = $('#fmt-source');
+    if (srcBtn) {
+      srcBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        if (!canEdit()) return;
+        current.source = !current.source;
+        saveSourceFlag();
+        showMode('edit');
+      });
+    }
+    // «Документ» — весь текст одним редактором (см. whole-редактор выше).
+    var wholeBtn = $('#fmt-whole');
+    if (wholeBtn) {
+      wholeBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        if (!canEdit()) return;
+        openWholeEditor();
+      });
+    }    bar.addEventListener('click', function (e) {
       var b = e.target.closest('button[data-fmt]');
       if (!b) return;
       var kind = b.getAttribute('data-fmt');
@@ -4376,6 +4403,20 @@
       if (editor) {
         var modeBtn = $('#mode-btn');
         if (modeBtn) modeBtn.addEventListener('click', cycleMode);
+        // «Сохранить»: сохранить текст и уйти в чтение.
+        var saveBtn = $('#save-btn');
+        if (saveBtn) {
+          saveBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            if (!canEdit()) return;
+            if (wholeOpen()) { closeWholeEditor(true); return; }
+            if (current.source) {
+              current.source = false;
+              saveSourceFlag();
+            }
+            save(true).then(function () { showMode('read'); });
+          });
+        }
         // Кнопки «сохранить» больше нет: сохранение автоматическое (debounce
         // 1.2 с) и по Ctrl+S; кнопка только дублировала статус.
         // Живая правка: тап по блоку открывает его markdown на месте.
