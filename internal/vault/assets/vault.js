@@ -610,9 +610,11 @@
     // Ctrl+S при открытой правке блока: сначала переносим текст блока в
     // #editor.value, иначе сохранится версия без последней правки.
     if (liveState.ta) finishLiveEdit();
-    // Открытая правка блока (автосохранение, Ctrl+S без фокуса в редакторе):
-    // фиксируем и перерисовываем, иначе блок останется сырым исходником.
-    if (inlineEdit) commitInlineEdit(false);
+    // Открытую правку блока НЕ закрываем. Её текст уже в editor.value (его
+    // пишет onChange/input), поэтому сохранять можно не трогая DOM. Раньше
+    // здесь стоял commitInlineEdit: автосохранение через 1,2 с после фиксации
+    // предыдущего блока закрывало только что открытый — «редактор открылся и
+    // через секунду исчез».
     if (current.conflict && !force) { setStatus('конфликт версий', 'err'); return Promise.resolve(false); }
     if (current.saving) { saveAgain = true; return Promise.resolve(false); }
     if (!current.dirty && !force) return Promise.resolve(true);
@@ -1636,7 +1638,7 @@
 
   function commitInlineEdit(saveNow, noRender) {
     var ie = inlineEdit;
-    if (!ie) return;
+    if (!ie) return Promise.resolve();
     inlineEdit = null;
     var line = ie.start;
     if (ie.cm) {
