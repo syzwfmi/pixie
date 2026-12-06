@@ -257,6 +257,8 @@
     abort: null
   };
   var saveTimer = null, saveAgain = false;
+  // Пользователь попросил правку: applyNote не сбрасывает режим в чтение.
+  var wantEdit = false;
   try { current.source = localStorage.getItem('pixie.vault.source') === '1'; } catch (e) { /* приватный режим */ }
 
   var statusTimer = null;
@@ -470,7 +472,7 @@
     markTreeActive(data.path);
     openTab(data.path);
     updateStatusBar();
-    if (!opts.keepMode) showMode('read', true);
+    if (!opts.keepMode && !wantEdit) showMode('read', true);
   }
 
   // ---------- отрисовка статьи ----------
@@ -505,116 +507,111 @@
     return renderRead({ live: true });
   }
 
+  // Режим: чтение — отрендеренная статья; правка — один CodeMirror на всю
+  // заметку (whole-редактор). Ничего промежуточного: тап по тексту больше
+  // не открывает правку от��ельного абзаца.
   function showMode(mode, silent) {
     if (mode === 'edit' && !canEdit()) mode = 'read';
-    if (wholeOpen()) {
-      // Пока документ целиком в редакторе, смену режима обслуживает он сам.
-      current.mode = mode;
+    if (mode === 'edit') wantEdit = true;
+    // Смена режима, пока открыт whole-редактор: он сам сохранит и закроется.
+    if (mode !== 'edit' && wholeOpen()) { return closeWholeEditor(true, true); }
+    if (mode === 'edit' && wholeOpen()) {
+      if (noteEl) noteEl.style.display = 'none';
+      var bar0 = $('#fmtbar'); if (bar0) bar0.hidden = false;
+      finishChrome('edit');
       return Promise.resolve();
     }
-    // Незафиксированная правка на месте не теряется при смене режима.
-    if (inlineEdit && mode !== current.mode) commitInlineEdit(false, true);
-    if (appendState && mode !== current.mode) commitAppend(true);
-    // Куда вернуть прокрутку: строка, которая сейчас у верха (исходник) или
-    // блок, который виден под тулбаром (вид). Считаем до смены режима.
-    var keepLine = 0;
-    if (current.mode !== mode) {
-      try { keepLine = visibleLine(); } catch (e) { keepLine = 0; }
-    }
-    var wasMode = current.mode;
+
     current.mode = mode;
     closeHLPalette();
-    if (!editor) return;
-    var rerendered = null;
-    if (mode === 'edit' && current.source) {
-      noteEl.style.display = 'none';
-      noteEl.className = 'markdown';
-      editor.style.display = 'block';
-      autoGrowEditor();
-      var f = $('#fmtbar'); if (f) f.hidden = false;
-      editor.focus();
-      if (keepLine) setTimeout(function () { revealEditorLine(keepLine); }, 30);
-    } else if (mode === 'edit') {
-      // Живая правка: отрендеренная заметка + правка на месте.
-      if (noteEl) { noteEl.style.display = ''; noteEl.className = 'markdown live'; }
-      editor.style.display = 'none';
-      var f3 = $('#fmtbar'); if (f3) f3.hidden = false;
-      rerendered = renderLive();
-      if (keepLine) {
-        rerendered = rerendered.then(function () { scrollToLine(keepLine); });
+    if (!editor) return Promise.resolve();
+
+    if (mode === 'edit') {
+      current.source = false;
+      saveSourceFlag();
+      wantEdit = true;
+      if (!window.VaultCMWhole) {
+        // Бандл редактора ещё не выполнился (defer). Ждём его и открываем
+        // правку, как только он появится; через 3 с — запасной textarea.
+        var tries = 0;
+        var wait = setInterval(function () {
+          tries++;
+          if (window.VaultCMWhole) {
+            clearInterval(wait);
+            if (current.mode === 'edit' && !wholeOpen()) showMode('edit', true);
+            return;
+          }
+          if (tries > 60) {
+            clearInterval(wait);
+            if (current.mode === 'edit' && !wholeOpen()) {
+              noteEl.style.display = 'none';
+              editor.style.display = 'block';
+              autoGrowEditor();
+              editor.focus();
+            }
+          }
+        }, 50);
+        var barWait = $('#fmtbar');
+        if (barWait) barWait.hidden = false;
+        finishChrome('edit');
+        return Promise.resolve();
       }
-    } else {
-      if (!silent) rerendered = renderRead();
-      if (keepLine && wasMode === 'edit' && !current.source) {
-        rerendered = rerendered.then(function () { scrollToLine(keepLine); });
+      var ok = openWholeEditor();
+      if (!ok) {
+        // Запасной путь: поле-исходник, если редактор не поднялся.
+        noteEl.style.display = 'none';
+        editor.style.display = 'block';
+        autoGrowEditor();
+        editor.focus();
       }
-      if (noteEl) { noteEl.style.display = ''; noteEl.className = 'markdown'; }
-      editor.style.display = 'none';
-      var f2 = $('#fmtbar'); if (f2) f2.hidden = true;
+      var bar = $('#fmtbar');
+      if (bar) bar.hidden = false;
+      finishChrome('edit');
+      return Promise.resolve();
     }
-    // Открытое оглавление пересобираем под новый режим: в правке — из
-    // исходника, в чтении — из заново отрисованной статьи.
-    if (outlineOpen()) {
-      if (rerendered) rerendered.then(renderOutline).catch(function () { /* сеть */ });
-      else renderOutline();
-    }
-    // Кнопка внизу: в чтении — «редактировать», в правке — «чтение»
-    // (вернуться к отрендеренному виду). «Исходник» теперь в тулбаре.
+
+    if (!silent) renderRead();
+    if (noteEl) { noteEl.style.display = ''; noteEl.className = 'markdown'; }
+    if (editor) editor.style.display = 'none';
+    var f2 = $('#fmtbar'); if (f2) f2.hidden = true;
+    finishChrome('read');
+    return Promise.resolve();
+  }
+
+  // Кнопки внизу и видимость тулбара — в одном месте для обоих режимов.
+  function finishChrome(mode) {
+    // Класс на body: только в правке нужен отступ под плавающий тулбар.
+    document.body.classList.toggle('edit-mode', mode === 'edit');
     var mb = $('#mode-btn');
     if (mb) {
       mb.hidden = !caps.write;
-      var label = mode !== 'edit' ? 'редактировать' : 'чтение';
+      var label = mode === 'edit' ? 'назад' : 'редактировать';
       mb.textContent = label;
       mb.title = label;
       mb.setAttribute('aria-label', label);
-      mb.setAttribute('data-mode', mode !== 'edit' ? 'read' : 'edit');
-      // Пока документ целиком открыт, кнопка ведёт обратно к блокам.
-      if (wholeOpen()) {
-        mb.textContent = 'к тексту';
-        mb.title = 'к тексту';
-        mb.setAttribute('aria-label', 'к тексту');
-        mb.setAttribute('data-mode', 'whole');
-      }
+      mb.setAttribute('data-mode', mode === 'edit' ? 'edit' : 'read');
     }
-    // «Сохранить» видна только в правке: сохраняет и уходит в чтение.
     var sb = $('#save-btn');
     if (sb) sb.hidden = !caps.write || mode !== 'edit';
-    // Переключатель в тулбаре: «предпросмотр» в исходнике и «исходник» в
-    // правке — всегда прямо отражает, что покажет клик.
-    var srcBtn = $('#fmt-source');
-    if (srcBtn) {
-      var sl = current.source ? 'предпросмотр' : 'исходник';
-      srcBtn.textContent = sl;
-      srcBtn.title = sl;
-      srcBtn.setAttribute('aria-label', sl);
-      srcBtn.setAttribute('aria-pressed', current.source ? 'true' : 'false');
-      srcBtn.classList.toggle('on', !!current.source);
-    }
     try {
-      // Хеш (#L51, #^block, #заголовок) сохраняем: иначе переключение
-      // режима перед прыжком на строку/якорь стирало цель.
       var url = noteURL(current.path) + (mode === 'edit' ? '?edit=1' : '') + (location.hash || '');
       history.replaceState(history.state || null, '', url);
     } catch (e) { /* file:// */ }
     updateStatusBar();
-    return rerendered || Promise.resolve();
+    if (outlineOpen()) renderOutline();
   }
 
   // Один орган управления режимом — прозрачная надпись внизу экрана.
   // Цикл: чтение → правка на месте → «исходник» → чтение.
   function cycleMode() {
     if (!canEdit()) return;
-    if (wholeOpen()) { closeWholeEditor(true); return; }
-    // Один цикл: чтение → правка на месте → чтение. «Исходник» — в тулбаре,
-    // «сохранить» — отдельной кнопкой, поэтому третьего шага здесь нет.
-    if (current.mode !== 'edit') {
-      current.source = false;
-      saveSourceFlag();
-      return showMode('edit');
+    if (current.mode === 'read' && wholeOpen()) { closeWholeEditor(true, true); return; }
+    if (current.mode === 'edit') {
+      // «назад» — сохранить и вернуться в чтение.
+      showMode('read');
+      return;
     }
-    current.source = false;
-    saveSourceFlag();
-    return showMode('read');
+    showMode('edit');
   }
 
   function saveSourceFlag() {
@@ -628,6 +625,42 @@
   var whole = null;
 
   function wholeOpen() { return !!whole; }
+
+  // Формат в едином редакторе: обернуть/поставить префикс в CodeMirror.
+  // Соответствует кнопкам #fmtbar; работаем с выделением, без него — каретка.
+  function wholeFmt(view, kind) {
+    if (!view) return;
+    var st = view.state;
+    var range = st.selection.main;
+    var sel = st.sliceDoc(range.from, range.to);
+    function wrap(l, r) {
+      view.dispatch(st.update({
+        changes: { from: range.from, to: range.to, insert: l + sel + r },
+        selection: { anchor: range.from + (l + sel + r).length },
+        userEvent: 'input'
+      }));
+    }
+    function linePrefix(p) {
+      var line = st.doc.lineAt(range.head);
+      view.dispatch(st.update({
+        changes: { from: line.from, insert: p },
+        userEvent: 'input'
+      }));
+    }
+    switch (kind) {
+      case 'b': wrap('**', '**'); return;
+      case 'i': wrap('*', '*'); return;
+      case 's': wrap('~~', '~~'); return;
+      case 'h': linePrefix('## '); return;
+      case 'code': sel.indexOf('\n') >= 0 ? wrap('```\n', '\n```') : wrap('`', '`'); return;
+      case 'link': wrap('[', '](https://)'); return;
+      case 'highlight': wrap('==', '=='); return;
+      case 'quote': linePrefix('> '); return;
+      case 'ul': linePrefix('- '); return;
+      case 'task': linePrefix('- [ ] '); return;
+      default: return;
+    }
+  }
 
   function openWholeEditor() {
     if (!noteEl || !editor || !window.VaultCMWhole) return false;
@@ -643,7 +676,7 @@
     noteEl.style.display = 'none';
     noteEl.parentNode.insertBefore(host, noteEl.nextSibling);
     var bar = $('#fmtbar');
-    if (bar) bar.hidden = true;
+    if (bar) bar.hidden = false;
     var w = { host: host, cm: null, text: editor.value };
     w.cm = window.VaultCMWhole.create(host, editor.value, {
       onChange: function (t) {
@@ -653,7 +686,7 @@
         if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
         current.dirty = true;
       },
-      onSave: function () { closeWholeEditor(true); }
+      onSave: function () { closeWholeEditor(true, true); }
     });
     whole = w;
     try {
@@ -671,8 +704,12 @@
     return true;
   }
 
-  function closeWholeEditor(saveNow) {
-    if (!whole) return Promise.resolve();
+  // toRead = true — после закрытия уйти в чтение («назад», «сохранить», Ctrl+S).
+  function closeWholeEditor(saveNow, toRead) {
+    if (!whole) {
+      if (toRead && current.mode !== 'read') showMode('read');
+      return Promise.resolve();
+    }
     var w = whole;
     whole = null;
     var t = w.cm ? w.cm.getText() : w.text;
@@ -682,13 +719,14 @@
     noteEl.style.display = '';
     current.dirty = true;
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    var bar = $('#fmtbar');
+    if (bar) bar.hidden = true;
+    var modeBtn = $('#mode-btn');
+    if (modeBtn) modeBtn.classList.remove('fab-whole');
     var done = saveNow ? save(true) : Promise.resolve();
     return done.then(function () {
-      if (isLiveEdit()) return renderLive();
-    }).then(function () {
-      var modeBtn = $('#mode-btn');
-      if (modeBtn) modeBtn.classList.remove('fab-whole');
-      showMode('edit', true);
+      if (toRead) return showMode('read');
+      return;
     });
   }
 
@@ -2357,7 +2395,9 @@
   // vault.js подключается и на страницах без заметки (список файлов), там
   // #read нет — без проверки весь остальной init падал бы с исключением.
   if (noteEl) noteEl.addEventListener('dblclick', function (e) {
-    if (!isLiveEdit()) return;
+    // Правка идёт целым документом: двойной клик по тексту ничего не открывает.
+    void e;
+    return;
     var b = e.target && e.target.closest ? e.target.closest('[data-line]') : null;
     if (!b || b.tagName === 'TABLE') return;
     if (b.querySelector('.cm-editor')) return;   // уже в правке
@@ -2368,6 +2408,12 @@
   // Тап по блоку в живой правке. Ссылки, чекбоксы и кнопки не перехватываем —
   // они должны работать как в чтении.
   function onLiveClick(e) {
+    // Правка теперь — один редактор на всю заметку; тап по отрендеренному
+    // тексту правку блока не открывает.
+    void e;
+  }
+
+  function onLiveClickLegacy(e) {
     if (!isLiveEdit() || !noteEl) return;
     var t = e.target;
     if (!t || !t.closest) return;
@@ -3811,33 +3857,12 @@
     var bar = $('#fmtbar');
     if (!bar || !editor) return;
     bar.addEventListener('mousedown', function (e) { e.preventDefault(); });
-    // Переключатель «предпросмотр / исходник»: в правке на месте показывает
-    // textarea с markdown и обратно. Состояние — current.source.
-    var srcBtn = $('#fmt-source');
-    if (srcBtn) {
-      srcBtn.addEventListener('click', function (e) {
-        e.preventDefault();
-        if (!canEdit()) return;
-        current.source = !current.source;
-        saveSourceFlag();
-        showMode('edit');
-      });
-    }
-    // «Документ» — весь текст одним редактором (см. whole-редактор выше).
-    var wholeBtn = $('#fmt-whole');
-    if (wholeBtn) {
-      wholeBtn.addEventListener('click', function (e) {
-        e.preventDefault();
-        if (!canEdit()) return;
-        openWholeEditor();
-      });
-    }    bar.addEventListener('click', function (e) {
+    bar.addEventListener('click', function (e) {
       var b = e.target.closest('button[data-fmt]');
       if (!b) return;
       var kind = b.getAttribute('data-fmt');
-      if (inlineEdit) {
-        if (kind === 'highlight') applyHighlight(b);
-        else inlineFmt(kind);
+      if (whole && whole.cm) {
+        wholeFmt(whole.cm.view, kind);
         return;
       }
       if (kind !== 'highlight') closeHLPalette();
@@ -4409,11 +4434,7 @@
           saveBtn.addEventListener('click', function (e) {
             e.preventDefault();
             if (!canEdit()) return;
-            if (wholeOpen()) { closeWholeEditor(true); return; }
-            if (current.source) {
-              current.source = false;
-              saveSourceFlag();
-            }
+            if (wholeOpen()) { closeWholeEditor(true, true); return; }
             save(true).then(function () { showMode('read'); });
           });
         }
@@ -4438,7 +4459,10 @@
         document.addEventListener('click', onOutsideClick);
         initFormatBar();
         var params = new URLSearchParams(location.search);
-        if (params.get('edit') === '1') ready = Promise.resolve(showMode('edit', true));
+        if (params.get('edit') === '1') {
+      document.body.classList.add('edit-mode');
+      ready = Promise.resolve(showMode('edit', true));
+    }
         if (params.get('rename') === '1' && treeEl) {
           var li = treeEl.querySelector('li[data-p="' + cssEscape(current.path) + '"]');
           if (li) startRename(li, current.path, false);

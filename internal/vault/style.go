@@ -600,24 +600,27 @@ input.rename{width:100%;font:inherit;color:var(--text);background:var(--card2);
 .mode-fab.hidden-for-kb{display:none}
 @media (hover:none){.mode-fab{opacity:1}}
 @media (prefers-reduced-motion: reduce){.mode-fab{transition:none}}
-/* «Сохранить» — рядом с кнопкой режима, акцентная, видна только в правке. */
-.mode-save{left:calc(50% + 84px);transform:none;background:var(--accent);color:var(--bg);
+/* «Сохранить» — справа внизу, акцентная, видна только в правке. */
+.mode-save{right:14px;left:auto;transform:none;background:var(--accent);color:var(--bg);
   border-color:var(--accent);font-weight:600}
 .mode-save:hover,.mode-save:focus-visible{background:var(--accent);color:var(--bg);border-color:var(--accent)}
-/* «исходник / предпросмотр» в тулбаре: подпись, не иконка. */
-.fmtbar .fmt-toggle{padding:0 10px;font-size:12px;white-space:nowrap}
-.fmtbar .fmt-toggle.on{color:var(--accent);border-color:var(--accent)}
 .fmt-sep{width:1px;align-self:stretch;background:var(--line);margin:2px 4px}
 /* Документ целиком: один CodeMirror вместо отрендеренных блоков. Ширина и
    отступы — как у статьи, чтобы при переключении не прыгала колонка. */
 .whole-cm{padding:1.2em 0 30vh}
 .whole-cm .cm-editor{max-width:52rem}
 @media (max-width:820px){.whole-cm{padding:0 0 30vh}}
-.fmtbar{display:flex;gap:4px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line);
-  position:sticky;top:0;z-index:20;
-  background:color-mix(in srgb,var(--bg) 92%,transparent);
-  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+/* Плавающий тулбар: стоит под шапкой, не уезжает при прокрутке, не сдвигает
+   текст (right/left 0, фон под ним). Высота шапки зависит от safe-area, поэтому
+   верх считаем от неё же. */
+.fmtbar{display:flex;gap:4px;flex-wrap:wrap;align-items:center;
+  position:fixed;left:0;right:0;z-index:25;
+  top:calc(52px + env(safe-area-inset-top));
+  padding:6px 14px;border-bottom:1px solid var(--line);
+  background:var(--bg);box-shadow:0 6px 14px -12px rgba(0,0,0,.6)}
 .fmtbar[hidden]{display:none}
+/* Отступ под плавающий тулбар, чтобы первая строка не пряталась под ним. */
+body.edit-mode .notebody{padding-top:44px}
 .notebody{position:relative}
 /* Редактор растягивается по содержимому (высоту ставит autoGrowEditor в JS):
    иначе у заметки появляется свой внутренний скролл, и прыжок к заголовку
