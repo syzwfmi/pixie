@@ -940,7 +940,7 @@ function proxyCard(name, cfg) {
     `<label>включён</label><div class="check"><input type="checkbox" data-f="enabled" ${cfg.enabled ? 'checked' : ''}> <span class="muted">принимать клиентов</span></div>`,
     pfield(name, 'listen', 'listen', cfg.listen, { ph: name === 'ssh' ? '0.0.0.0:1081' : '0.0.0.0:1082' }),
     pfield(name, 'user', 'socks user', cfg.user, { ph: 'пусто = без авторизации', autocomplete: 'new-password' }),
-    pfield(name, 'password', 'socks pass', cfg.password, { type: 'password', ph: 'пусто = без авторизации' }),
+    pfield(name, 'password', 'socks pass', cfg.password, { type: 'password', ph: 'пусто = без пароля' }),
     pfield(name, 'allow', 'allow', (cfg.allow || []).join(', '), { ph: 'пусто = -allow процесса' }),
     `<label>http-прокси</label><div class="check"><input type="checkbox" data-f="http.enabled" ${(cfg.http || {}).enabled ? 'checked' : ''}> <span class="muted">HTTP(S) на этом же туннеле</span></div>`,
     pfield(name, 'http.listen', 'http listen', (cfg.http || {}).listen, { ph: name === 'ssh' ? '0.0.0.0:1083' : '0.0.0.0:1084' }),

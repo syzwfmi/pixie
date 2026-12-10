@@ -344,9 +344,9 @@ func validateConfig(c Config) error {
 				return fmt.Errorf("warp: %w", err)
 			}
 		}
-		if e.User != "" && e.Password == "" {
-			return fmt.Errorf("%s: задан user SOCKS без пароля", name)
-		}
+		// Авторизацию SOCKS и HTTP включают одним user: socks.go и
+		// httpproxy.go смотрят только на него. Пароль необязателен (пустой
+		// допустим), поэтому требовать его при заданном user нельзя.
 		if e.HTTP.Enabled {
 			if !e.Enabled {
 				return fmt.Errorf("%s: http-прокси не имеет смысла при выключенном туннеле", name)

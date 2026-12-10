@@ -64,3 +64,26 @@ func TestSaveConfigKeepsCredsWhenUserSet(t *testing.T) {
 		t.Fatalf("секрет потерян: user=%q pass=%q", got.SSH.User, got.SSH.Password)
 	}
 }
+
+// TestSaveConfigUserWithoutPassword — SOCKS-user без пароля допустим: пароль
+// необязателен, авторизация включается самим логином (socks.go/httpproxy.go
+// смотрят только на user). Раньше validateConfig отвечал «задан user SOCKS без
+// пароля», и включить вход по одному логину было нельзя.
+func TestSaveConfigUserWithoutPassword(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sshtun.json")
+	next := DefaultConfig()
+	next.SSH.Enabled = true
+	next.SSH.SSH.Host = "ssh.example"
+	next.SSH.SSH.User = "upstream"
+	next.SSH.SSH.Password = "upstream-secret"
+	next.SSH.User = "alice"
+	next.SSH.Password = ""
+
+	if err := SaveConfig(path, next); err != nil {
+		t.Fatalf("user без пароля отклонён: %v", err)
+	}
+	got := LoadConfig(path)
+	if got.SSH.User != "alice" || got.SSH.Password != "" {
+		t.Fatalf("сохранено не то: user=%q pass set=%v", got.SSH.User, got.SSH.Password != "")
+	}
+}
