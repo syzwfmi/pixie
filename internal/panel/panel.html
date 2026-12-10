@@ -687,6 +687,15 @@ function renderLogTabs(svcs) {
   box.appendChild(follow);
 }
 
+// secField — поле карточки «безопасность». Имена data-f у неё совпадают с
+// полями прокси (user, password, enabled), поэтому искать нужно строго внутри
+// #page-system. Без этого автообновление статуса раз в 5 с писало логин панели
+// («admin») в поле socks user карточки прокси — именно из-за этого «админ» сам
+// возвращался в поле, а «сохранить» в безопасности читало данные прокси.
+function secField(key) {
+  return document.querySelector(`#page-system [data-f="${key}"]`);
+}
+
 function renderSecurity(a, force) {
   state.auth = a;
   const box = $('secstate');
@@ -703,23 +712,28 @@ function renderSecurity(a, force) {
   // что человек в этот момент правит. force нужен при загрузке — чтобы
   // значения из конфига появились сразу.
   if (state.secDirty && !force) return;
-  document.querySelector('[data-f="enabled"]').checked = !!a.enabled;
-  const user = document.querySelector('[data-f="user"]');
-  if (force) user.value = a.user || '';
-  else if (a.user && !user.value) user.value = a.user;
-  const ttl = document.querySelector('[data-f="ttl_hours"]');
-  if (force || !ttl.value) ttl.value = a.ttl_hours || 12;
+  const en = secField('enabled');
+  if (en) en.checked = !!a.enabled;
+  const user = secField('user');
+  if (user) {
+    if (force) user.value = a.user || '';
+    else if (a.user && !user.value) user.value = a.user;
+  }
+  const ttl = secField('ttl_hours');
+  if (ttl && (force || !ttl.value)) ttl.value = a.ttl_hours || 12;
   if (force) {
-    document.querySelector('[data-f="password"]').value = '';
-    document.querySelector('[data-f="current_password"]').value = '';
+    ['password', 'current_password'].forEach((k) => {
+      const el = secField(k);
+      if (el) el.value = '';
+    });
     state.secDirty = false;
   }
 }
 
 async function saveSecurity() {
-  const val = (f) => (document.querySelector(`[data-f="${f}"]`) || {}).value || '';
+  const val = (f) => { const el = secField(f); return el ? el.value : ''; };
   const body = {
-    enabled: !!document.querySelector('[data-f="enabled"]').checked,
+    enabled: !!(secField('enabled') || {}).checked,
     user: val('user'),
     password: val('password'),
     current_password: val('current_password'),
@@ -727,8 +741,10 @@ async function saveSecurity() {
   };
   try {
     const r = await api(BASE + '/api/auth', { method: 'POST', body: JSON.stringify(body) });
-    document.querySelector('[data-f="password"]').value = '';
-    document.querySelector('[data-f="current_password"]').value = '';
+    ['password', 'current_password'].forEach((k) => {
+      const el = secField(k);
+      if (el) el.value = '';
+    });
     state.secDirty = false;
     toast(r.enabled ? 'вход по паролю включён: ' + r.user : 'авторизация выключена');
     await refresh();
@@ -910,20 +926,25 @@ function renderProxyStats(list, alive) {
 
 function pfield(name, key, label, value, opts = {}) {
   const id = `p_${name}_${key.replace(/[.\-]/g, '_')}`;
-  const attrs = `data-f="${key}" id="${id}"`;
   const ph = esc(opts.ph || '');
   // Автозаполнение браузера здесь — враг: в поля SOCKS/SSH он подставляет
   // сохранённый логин панели («admin») и её пароль, и сохранение уносит это
-  // в конфиг. Поэтому секрет — не type=password (браузер ищет именно его),
-  // а текст с CSS-маскировкой; user помечаем как «не логин».
+  // в конфиг. autocomplete=off браузеры для полей входа игнорируют, поэтому
+  // поле с guard рендерится readonly: readonly-инпуты автозаполнение не
+  // трогает. Разблокируется по первому клику/фокусу (см. unguardProxyFields).
+  // Секрет при этом не type=password (браузер ищет именно его), а текст с
+  // CSS-маскировкой.
+  const guard = !!opts.guard;
+  const attrs = `data-f="${key}" id="${id}"${guard ? ' data-guard="1" readonly' : ''}`;
   const secret = opts.type === 'password';
-  const ac = opts.autocomplete || (secret ? 'new-password' : 'off');
+  const ac = opts.autocomplete || 'off';
   if (opts.textarea) {
     return `<label for="${id}">${esc(label)}</label>
       <textarea ${attrs} class="wide ${opts.cls || ''}" rows="${opts.rows || 3}" placeholder="${ph}">${esc(value ?? '')}</textarea>`;
   }
+  const pm = guard ? ' data-lpignore="true" data-1p-ignore="true" data-form-type="other"' : '';
   return `<label for="${id}">${esc(label)}</label>
-    <input ${attrs} type="${secret ? 'text' : (opts.type || 'text')}" class="${secret ? 'secret' : ''}" value="${esc(value ?? '')}" placeholder="${ph}" autocomplete="${ac}" autocapitalize="none" spellcheck="false" ${opts.extra || ''}>`;
+    <input ${attrs} type="${secret ? 'text' : (opts.type || 'text')}" class="${secret ? 'secret' : ''}" value="${esc(value ?? '')}" placeholder="${ph}" autocomplete="${ac}" autocapitalize="none" spellcheck="false"${pm} ${opts.extra || ''}>`;
 }
 
 function proxyCard(name, cfg) {
@@ -936,11 +957,13 @@ function proxyCard(name, cfg) {
   const viaMode = (viaLow === '' || viaLow === 'direct' || viaLow === 'none' || viaLow === 'off') ? 'direct'
     : viaLow === 'warp' ? 'warp' : 'socks';
   const viaAddr = viaMode === 'socks' ? via : '';
+  const noAuth = !String(cfg.user || '').trim();
   const common = [
     `<label>включён</label><div class="check"><input type="checkbox" data-f="enabled" ${cfg.enabled ? 'checked' : ''}> <span class="muted">принимать клиентов</span></div>`,
     pfield(name, 'listen', 'listen', cfg.listen, { ph: name === 'ssh' ? '0.0.0.0:1081' : '0.0.0.0:1082' }),
-    pfield(name, 'user', 'socks user', cfg.user, { ph: 'пусто = без авторизации', autocomplete: 'new-password' }),
-    pfield(name, 'password', 'socks pass', cfg.password, { type: 'password', ph: 'пусто = без пароля' }),
+    `<label>авторизация</label><div class="check"><input type="checkbox" data-noauth="1" ${noAuth ? 'checked' : ''}> <span class="muted">без учётки — открыт для allow</span></div>`,
+    pfield(name, 'user', 'socks user', cfg.user, { ph: 'пусто = без авторизации', guard: true }),
+    pfield(name, 'password', 'socks pass', cfg.password, { type: 'password', ph: 'пусто = без пароля', guard: true }),
     pfield(name, 'allow', 'allow', (cfg.allow || []).join(', '), { ph: 'пусто = -allow процесса' }),
     `<label>http-прокси</label><div class="check"><input type="checkbox" data-f="http.enabled" ${(cfg.http || {}).enabled ? 'checked' : ''}> <span class="muted">HTTP(S) на этом же туннеле</span></div>`,
     pfield(name, 'http.listen', 'http listen', (cfg.http || {}).listen, { ph: name === 'ssh' ? '0.0.0.0:1083' : '0.0.0.0:1084' }),
@@ -950,8 +973,8 @@ function proxyCard(name, cfg) {
     extra = `<div class="sep"></div><div class="fields">
       ${pfield(name, 'ssh.host', 'ssh host', ssh.host, { ph: '192.168.1.10' })}
       ${pfield(name, 'ssh.port', 'ssh port', ssh.port || 22, { type: 'number', extra: 'min="1" max="65535"' })}
-      ${pfield(name, 'ssh.user', 'ssh user', ssh.user, { ph: 'user', autocomplete: 'new-password' })}
-      ${pfield(name, 'ssh.password', 'ssh pass', ssh.password, { type: 'password', ph: 'или ключ ниже' })}
+      ${pfield(name, 'ssh.user', 'ssh user', ssh.user, { ph: 'user', guard: true })}
+      ${pfield(name, 'ssh.password', 'ssh pass', ssh.password, { type: 'password', ph: 'или ключ ниже', guard: true })}
       ${pfield(name, 'ssh.key_file', 'key file', ssh.key_file || '', { ph: '/var/mobile/pixie/etc/id_ed25519' })}
       ${pfield(name, 'ssh.host_key', 'host key', ssh.host_key || '', { ph: 'SHA256:… (пусто = без пина)' })}
       ${pfield(name, 'ssh.keepalive', 'keepalive', ssh.keepalive || 30, { type: 'number', extra: 'min="0" max="3600"' })}
@@ -1051,12 +1074,43 @@ function syncViaMode() {
   });
 }
 
+// syncProxyAuth — галочка «без учётки»: логин и пароль клиентов не нужны,
+// поля очищаются и блокируются, чтобы браузеру было некуда подставить
+// сохранённую пару входа в панель. Пустой user сервер уже понимает как
+// «авторизация выключена» (socks.go/httpproxy.go смотрят только на него).
+function syncProxyAuth(name) {
+  const card = document.querySelector(`[data-proxy="${name}"]`);
+  if (!card) return;
+  const box = card.querySelector('[data-noauth]');
+  if (!box) return;
+  ['user', 'password'].forEach((k) => {
+    const el = card.querySelector(`[data-f="${k}"]`);
+    if (!el) return;
+    el.disabled = box.checked;
+    if (box.checked) el.value = '';
+  });
+}
+
+// unguardProxyFields снимает readonly с полей логина/пароля: до первого
+// действия пользователя браузер не может автозаполнить их паролем панели.
+function unguardProxyFields(e) {
+  const el = e.target.closest && e.target.closest('[data-guard]');
+  if (!el) return;
+  if (el.readOnly) {
+    el.readOnly = false;
+    // «••••••» — маска, а не пароль: чистим её при правке, иначе буквы
+    // допишутся к точкам. Пустое поле сервер понимает как «не менять».
+    if (/^•+$/.test(el.value)) el.value = '';
+  }
+}
+
 function renderProxyForms(cfg, status, alive) {
   $('proxies').innerHTML = ['ssh', 'warp'].map((n) => proxyCard(n, cfg[n])).join('');
   syncWarpMode();
   const viaSel = document.querySelector('[data-proxy="ssh"] [data-f="ssh.via.mode"]');
   if (viaSel) viaSel.addEventListener('change', syncViaMode);
   syncViaMode();
+  ['ssh', 'warp'].forEach(syncProxyAuth);
   renderProxyStats(status, alive);
 }
 
@@ -1075,11 +1129,13 @@ function collectProxy(name) {
   const get = (k) => card.querySelector(`[data-f="${k}"]`);
   const val = (k) => { const el = get(k); return el ? el.value.trim() : ''; };
   const num = (k, d) => { const n = parseInt(val(k), 10); return isNaN(n) ? d : n; };
+  // «без учётки» — поля очищены и заблокированы, в конфиг уходят пустыми.
+  const noAuth = !!(card.querySelector('[data-noauth]') || {}).checked;
   const cfg = {
     enabled: get('enabled').checked,
     listen: val('listen'),
-    user: val('user'),
-    password: val('password'),
+    user: noAuth ? '' : val('user'),
+    password: noAuth ? '' : val('password'),
     allow: val('allow').split(/[\s,]+/).filter(Boolean),
     http: {
       enabled: !!(get('http.enabled') || {}).checked,
@@ -1586,7 +1642,12 @@ $('proxies').addEventListener('click', (e) => {
 });
 $('proxies').addEventListener('change', (e) => {
   if (e.target.matches('[data-f="warp.mode"]')) syncWarpMode();
+  const box = e.target.closest('[data-noauth]');
+  const card = box && box.closest('[data-proxy]');
+  if (card) syncProxyAuth(card.dataset.proxy);
 });
+$('proxies').addEventListener('focusin', unguardProxyFields);
+$('proxies').addEventListener('pointerdown', unguardProxyFields);
 $('pdirect').addEventListener('click', () => proxyAction('direct', 'test'));
 $('settings').addEventListener('click', openSettings);
 $('logtabs').addEventListener('click', (e) => {

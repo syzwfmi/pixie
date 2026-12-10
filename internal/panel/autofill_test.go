@@ -61,3 +61,40 @@ func TestProxySaveRejectsPanelCreds(t *testing.T) {
 		t.Fatalf("обычный пароль должен сохраняться: code=%d body=%s", w.Code, w.Body)
 	}
 }
+
+// TestPanelHTMLGuardsProxyCreds — страница не должна давать браузеру повод
+// подставить пару входа панели в поля клиентов: у логина/пароля стоит
+// readonly-заглушка (readonly-поля автозаполнение не трогает) и есть галочка
+// «без учётки», которая очищает и блокирует оба поля.
+func TestPanelHTMLGuardsProxyCreds(t *testing.T) {
+	page := string(panelPage)
+	for _, want := range []string{
+		`data-guard="1" readonly`,
+		`data-noauth="1"`,
+		`data-lpignore="true"`,
+		`пусто = без авторизации`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("в panel.html нет %q — автозаполнение может вернуться", want)
+		}
+	}
+}
+
+// TestPanelHTMLSecurityFieldsScoped — у карточки «безопасность» те же data-f,
+// что у карточек прокси (user/password/enabled). Нескоупленный querySelector
+// каждые 5 с писал логин панели в поле socks user (тот самый «admin»), а
+// «сохранить» в безопасности читало оттуда данные прокси.
+func TestPanelHTMLSecurityFieldsScoped(t *testing.T) {
+	page := string(panelPage)
+	if !strings.Contains(page, `#page-system [data-f=`) {
+		t.Fatal("поля безопасности должны искаться внутри #page-system")
+	}
+	for _, bad := range []string{
+		`document.querySelector('[data-f="user"]')`,
+		`document.querySelector('[data-f="enabled"]')`,
+	} {
+		if strings.Contains(page, bad) {
+			t.Fatalf("нескоупленный %s снова уведёт поле в карточку прокси", bad)
+		}
+	}
+}
